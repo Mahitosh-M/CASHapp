@@ -85,3 +85,9 @@ TypeScript is already installed. Tailwind v4 is configured through `@tailwindcss
 ## Dispatch diesel (development)
 
 Add Expense > Fuel supports both Add fuel expense and Fuel history. The CISapp Dispatch backend posts shop-funded diesel at approval and personal diesel when reimbursement is confirmed. Entries are labelled Diesel under Fuel; the same shopCash balance is reduced atomically once. Do not manually add the same Dispatch bill again. New/edited monetary entries are whole rupees. Initialized fractional available balances normalize to the nearest whole rupee with a separate atomic rounding audit; original posted amounts and movement snapshots retain historical paise. Cash advances and handovers are custody events, not additional diesel expenses. The expense ledger and corrections remain available for reports; Dispatch image retention does not delete CashApp expenses.
+
+## Cash operation authorization
+
+Expenses, purchases, EMI and shop transfers use the CISapp callable functions createCashExpense and manageCashTransfer in asia-south1. Both verify the current active CISapp user profile. Staff can debit only their assigned shop; transfer receivers are updated atomically on the server without granting Staff access to the receiving shop balance. Transfer deletion remains Admin-only. Operation IDs protect retries against duplicate deductions. Existing financial records are not migrated.
+
+Deploy the two CISapp functions before publishing this Cashapp build. For emulator integration tests, set FIRESTORE_EMULATOR_HOST, CISAPP_RULES_PATH and CISAPP_FUNCTIONS_PATH to the loopback emulator and local CISapp rules/functions directories; compile the functions first.

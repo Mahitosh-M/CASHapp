@@ -1,4 +1,4 @@
-import { transferRequest } from './cashTransferService';
+import { expenseRequest, transferRequest } from './cashTransferService';
 import { cashBalanceFields } from './cashRounding';
 import { requireWholeRupees } from '../utils/wholeRupees';
 import { assertUserInput } from "../inputSecurity";
@@ -128,16 +128,7 @@ export const initializeShopCash = async (input: CashInitializationInput) => {
   });
 };
 
-export const createExpense = async (input: CashExpenseInput) => {
-  assertUserInput(input);requireWholeRupees(input.amount, 'Expense');
-  await runTransaction(db,async transaction=>{
-    const ref=doc(db,SHOP_CASH,input.shopId), snapshot=await transaction.get(ref);
-    if(!snapshot.exists())throw new Error('The shop balance is not initialized.');
-    const fields=cashBalanceFields(transaction,input.shopId,numberOrZero(snapshot.data().availableBalance),-input.amount,input.id);
-    transaction.set(doc(db,CASH_EXPENSES,input.id),{shopId:input.shopId,amount:input.amount,category:input.category,description:input.description.trim(),createdAt:serverTimestamp(),createdBy:input.createdBy});
-    transaction.update(ref,{...fields,totalExpenses:increment(input.amount),lastCashOperationId:input.id,lastCashOperationType:'expense',updatedAt:new Date().toISOString()});
-  });
-};
+export const createExpense = async (input:CashExpenseInput) => {assertUserInput(input);requireWholeRupees(input.amount,'Expense');return expenseRequest({id:input.id,shopId:input.shopId,amount:input.amount,category:input.category,description:input.description.trim()});};
 
 const mapExpenseRecord = (id: string, data: DocumentData): CashExpenseRecord | null => {
   const amount = numberOrZero(data.amount);
@@ -487,8 +478,9 @@ export const getFriendlyCashError = (
     ? String((error as { code?: unknown }).code).replace('functions/', '')
     : '';
 
+  if (code === 'unauthenticated') return 'Sign in again before saving cash changes.';
   if (code === 'permission-denied') return 'This action is not permitted. Please contact Admin.';
-  if (code === 'unavailable' || code === 'network-request-failed') return 'Check your internet connection and try again.';
+  if (code === 'unavailable' || code === 'network-request-failed' || code === 'deadline-exceeded') return 'Connection interrupted. Refresh to check whether it saved before retrying.';
   if (code === 'failed-precondition' && action === 'history') return 'History is not ready yet. Please contact Admin.';
   if (action === 'initialize') return 'Branch cash could not be initialized. Please try again.';
   if (action === 'expense') return 'Expense could not be saved. Please try again.';

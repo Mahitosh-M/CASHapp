@@ -1,11 +1,12 @@
+import { createRequire } from 'node:module';
 ﻿import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { Timestamp, doc, getDoc, setDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const session = vi.hoisted(() => ({ db: undefined as unknown, uid: 'staff-a' }));
-const transfers = vi.hoisted(() => ({ request: vi.fn(async (_payload: unknown) => ({})) }));
+const transfers = vi.hoisted(() => ({ request: vi.fn(async (_payload: unknown) => ({})), expense: vi.fn(async (_payload: unknown) => ({})) }));
 vi.mock('../firebase', () => ({ get db() { return session.db; }, auth: { get currentUser() { return { uid: session.uid }; } } }));
-vi.mock('./cashTransferService', () => ({ transferRequest: transfers.request }));
+vi.mock('./cashTransferService', () => ({ transferRequest: transfers.request, expenseRequest: transfers.expense }));
 import { createExpense, updateExpense, deleteExpense, createTransfer, getShopCash, createCashAdjustment } from './cashService';
 
 const address = process.env.FIRESTORE_EMULATOR_HOST;
@@ -13,6 +14,13 @@ const address = process.env.FIRESTORE_EMULATOR_HOST;
  let env: RulesTestEnvironment;
  beforeAll(async () => {
   if (!address || !/^127[.]0[.]0[.]1:[0-9]+$/.test(address) || !process.env.CISAPP_RULES_PATH) throw Error('Loopback emulator and CISAPP_RULES_PATH required');
+  if(!process.env.CISAPP_FUNCTIONS_PATH)throw Error('CISAPP_FUNCTIONS_PATH required');
+  const require=createRequire(process.env.CISAPP_FUNCTIONS_PATH+'/package.json');
+  const {initializeApp}=require('firebase-admin/app'),{getFirestore}=require('firebase-admin/firestore');
+  const backend=require(process.env.CISAPP_FUNCTIONS_PATH+'/lib/functions/src/cashTransfers.js');
+  const adminDb=getFirestore(initializeApp({projectId:'demo-cashapp-permissions'},'cashapp-services'));
+  transfers.expense.mockImplementation(payload=>backend.executeCashExpense(session.uid,payload,adminDb));
+  transfers.request.mockImplementation(payload=>backend.executeCashTransfer(session.uid,payload,adminDb));
   const [host, port] = address.split(':');
   env = await initializeTestEnvironment({ projectId:'demo-cashapp-permissions', firestore:{host,port:Number(port),rules:readFileSync(process.env.CISAPP_RULES_PATH,'utf8')} });
  },60000);

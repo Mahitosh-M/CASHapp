@@ -8,3 +8,5 @@ if (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true
 export async function transferRequest<T>(payload: Record<string, unknown>): Promise<T> {
   return (await httpsCallable<Record<string, unknown>, T>(functions, 'manageCashTransfer')(payload)).data;
 }
+
+export async function expenseRequest<T>(payload:Record<string,unknown>):Promise<T>{return (await httpsCallable<Record<string,unknown>,T>(functions,'createCashExpense')(payload)).data;}
