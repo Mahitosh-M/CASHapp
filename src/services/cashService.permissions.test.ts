@@ -44,14 +44,13 @@ const address = process.env.FIRESTORE_EMULATOR_HOST;
   const result=(await getDoc(doc(database(),'shopCash','SHOP_A'))).data()!;
   expect(result.availableBalance).toBe(990);expect(result.totalExpenses).toBe(10);expect(result.roundingDelta).toBe(0);expect(result.roundingAuditId).toBeNull();
  });
- it('keeps dashboard reads read-only and rounds a legacy balance only on an audited write',async()=>{
+ it('preserves audited legacy balance normalization and allows the following expense',async()=>{
   await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'shopCash','SHOP_A'),{availableBalance:1000.25,roundingDelta:0,roundingAuditId:null},{merge:true}));
-  expect((await getShopCash('SHOP_A'))?.availableBalance).toBe(1000.25);
-  expect((await getDoc(doc(database(),'shopCash','SHOP_A'))).data()?.availableBalance).toBe(1000.25);
+  expect((await getShopCash('SHOP_A'))?.availableBalance).toBe(1000);
+  const normalized=(await getDoc(doc(database(),'shopCash','SHOP_A'))).data()!;expect(normalized.availableBalance).toBe(1000);expect(normalized.roundingDelta).toBe(-0.25);expect((await getDoc(doc(database(),'cashAdjustments',normalized.roundingAuditId))).data()?.amount).toBe(0.25);
   await assertSucceeds(createExpense(expense()));
   const after=(await getDoc(doc(database(),'shopCash','SHOP_A'))).data()!;
-  expect(after.availableBalance).toBe(990);expect(after.roundingDelta).toBe(-0.25);
-  expect((await getDoc(doc(database(),'cashAdjustments',after.roundingAuditId))).data()?.amount).toBe(0.25);
+  expect(after.availableBalance).toBe(990);expect(after.roundingDelta).toBe(0);expect(after.roundingAuditId).toBeNull();
  });
  it('edits and deletes an expense with atomic balance reversals',async()=>{
   await createExpense(expense());

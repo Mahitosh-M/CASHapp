@@ -89,10 +89,18 @@ export const createTransferId = () => doc(collection(db, SHOP_TRANSFERS)).id;
 export const createAdjustmentId = () => doc(collection(db, CASH_ADJUSTMENTS)).id;
 
 export const getShopCash = async (shopId: ShopId): Promise<ShopCashSummary | null> => {
-  const summarySnapshot = await getDoc(doc(db, SHOP_CASH, shopId));
-  if (!summarySnapshot.exists()) return null;
-
-  const data = summarySnapshot.data();
+  const data = await runTransaction(db, async transaction => {
+    const ref = doc(db, SHOP_CASH, shopId);
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) return null;
+    const value = snapshot.data();
+    if (!value.initializedAt || Number.isSafeInteger(value.availableBalance)) return value;
+    const fields = cashBalanceFields(transaction, shopId, numberOrZero(value.availableBalance), 0, 'balance-normalization');
+    const update = {...fields, lastCashOperationId: fields.roundingAuditId!, lastCashOperationType: 'rounding', updatedAt: new Date().toISOString()};
+    transaction.update(ref, update);
+    return {...value, ...update};
+  });
+  if (!data) return null;
   return {
     ...createEmptyShopSummary(shopId),
     shopId,
