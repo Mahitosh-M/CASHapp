@@ -1,3 +1,6 @@
+import { transferRequest } from './cashTransferService';
+import { cashBalanceFields } from './cashRounding';
+import { requireWholeRupees } from '../utils/wholeRupees';
 import { assertUserInput } from "../inputSecurity";
 import {
   Timestamp,
@@ -108,50 +111,24 @@ export const getShopCash = async (shopId: ShopId): Promise<ShopCashSummary | nul
 };
 
 export const initializeShopCash = async (input: CashInitializationInput) => {
-  assertUserInput(input);
-  const batch = writeBatch(db);
-  batch.set(doc(db, CASH_INITIALIZATIONS, input.shopId), {
-    shopId: input.shopId,
-    openingBalance: input.openingBalance,
-    createdAt: serverTimestamp(),
-    createdBy: input.createdBy
+  assertUserInput(input);requireWholeRupees(input.openingBalance, 'Opening cash');
+  await runTransaction(db, async transaction => {
+    const ref=doc(db,SHOP_CASH,input.shopId), before=await transaction.get(ref);
+    const fields=cashBalanceFields(transaction,input.shopId,numberOrZero(before.data()?.availableBalance),input.openingBalance,input.shopId);
+    transaction.set(doc(db,CASH_INITIALIZATIONS,input.shopId),{shopId:input.shopId,openingBalance:input.openingBalance,createdAt:serverTimestamp(),createdBy:input.createdBy});
+    transaction.set(ref,{shopId:input.shopId,...fields,totalCollections:increment(0),totalExpenses:increment(0),totalTransferredIn:increment(0),totalTransferredOut:increment(0),openingBalance:increment(input.openingBalance),lastCashOperationId:input.shopId,lastCashOperationType:'initialization',initializedAt:serverTimestamp(),initializedBy:input.createdBy,updatedAt:new Date().toISOString()},{merge:true});
   });
-  batch.set(doc(db, SHOP_CASH, input.shopId), {
-    shopId: input.shopId,
-    availableBalance: increment(input.openingBalance),
-    totalCollections: increment(0),
-    totalExpenses: increment(0),
-    totalTransferredIn: increment(0),
-    totalTransferredOut: increment(0),
-    openingBalance: increment(input.openingBalance),
-    lastCashOperationId: input.shopId,
-    lastCashOperationType: 'initialization',
-    initializedAt: serverTimestamp(),
-    initializedBy: input.createdBy,
-    updatedAt: new Date().toISOString()
-  }, { merge: true });
-  await batch.commit();
 };
 
 export const createExpense = async (input: CashExpenseInput) => {
-  assertUserInput(input);
-  const batch = writeBatch(db);
-  batch.set(doc(db, CASH_EXPENSES, input.id), {
-    shopId: input.shopId,
-    amount: input.amount,
-    category: input.category,
-    description: input.description.trim(),
-    createdAt: serverTimestamp(),
-    createdBy: input.createdBy
+  assertUserInput(input);requireWholeRupees(input.amount, 'Expense');
+  await runTransaction(db,async transaction=>{
+    const ref=doc(db,SHOP_CASH,input.shopId), snapshot=await transaction.get(ref);
+    if(!snapshot.exists())throw new Error('The shop balance is not initialized.');
+    const fields=cashBalanceFields(transaction,input.shopId,numberOrZero(snapshot.data().availableBalance),-input.amount,input.id);
+    transaction.set(doc(db,CASH_EXPENSES,input.id),{shopId:input.shopId,amount:input.amount,category:input.category,description:input.description.trim(),createdAt:serverTimestamp(),createdBy:input.createdBy});
+    transaction.update(ref,{...fields,totalExpenses:increment(input.amount),lastCashOperationId:input.id,lastCashOperationType:'expense',updatedAt:new Date().toISOString()});
   });
-  batch.update(doc(db, SHOP_CASH, input.shopId), {
-    availableBalance: increment(-input.amount),
-    totalExpenses: increment(input.amount),
-    lastCashOperationId: input.id,
-    lastCashOperationType: 'expense',
-    updatedAt: new Date().toISOString()
-  });
-  await batch.commit();
 };
 
 const mapExpenseRecord = (id: string, data: DocumentData): CashExpenseRecord | null => {
@@ -178,7 +155,7 @@ export const getExpense = async (expenseId: string): Promise<CashExpenseRecord |
 };
 
 export const updateExpense = async (input: CashExpenseUpdateInput) => runTransaction(db, async (transaction) => {
-  assertUserInput(input);
+  assertUserInput(input);requireWholeRupees(input.amount, 'Expense');
   const expenseRef = doc(db, CASH_EXPENSES, input.id);
   const expenseSnapshot = await transaction.get(expenseRef);
   const existing = expenseSnapshot.exists()
@@ -220,7 +197,7 @@ export const updateExpense = async (input: CashExpenseUpdateInput) => runTransac
     updatedBy: input.updatedBy
   });
   transaction.update(summaryRef, {
-    availableBalance: increment(-amountDifference),
+    ...cashBalanceFields(transaction, existing.shopId, numberOrZero(summary.availableBalance), -amountDifference, correctionId),
     totalExpenses: increment(amountDifference),
     lastCashOperationId: correctionId,
     lastCashOperationType: 'expense_edit',
@@ -262,7 +239,7 @@ export const deleteExpense = async (expenseId: string, deletedBy: string) => run
     createdBy: deletedBy
   });
   transaction.update(summaryRef, {
-    availableBalance: increment(existing.amount),
+    ...cashBalanceFields(transaction, existing.shopId, numberOrZero(summarySnapshot.data().availableBalance), existing.amount, correctionId),
     totalExpenses: increment(-existing.amount),
     lastCashOperationId: correctionId,
     lastCashOperationType: 'expense_delete',
@@ -273,33 +250,7 @@ export const deleteExpense = async (expenseId: string, deletedBy: string) => run
   return existing;
 });
 
-export const createTransfer = async (input: ShopTransferInput) => {
-  assertUserInput(input);
-  const batch = writeBatch(db);
-  batch.set(doc(db, SHOP_TRANSFERS, input.id), {
-    fromShopId: input.fromShopId,
-    toShopId: input.toShopId,
-    amount: input.amount,
-    note: input.note.trim(),
-    createdAt: serverTimestamp(),
-    createdBy: input.createdBy
-  });
-  batch.update(doc(db, SHOP_CASH, input.fromShopId), {
-    availableBalance: increment(-input.amount),
-    totalTransferredOut: increment(input.amount),
-    lastCashOperationId: input.id,
-    lastCashOperationType: 'transfer',
-    updatedAt: new Date().toISOString()
-  });
-  batch.update(doc(db, SHOP_CASH, input.toShopId), {
-    availableBalance: increment(input.amount),
-    totalTransferredIn: increment(input.amount),
-    lastCashOperationId: input.id,
-    lastCashOperationType: 'transfer',
-    updatedAt: new Date().toISOString()
-  });
-  await batch.commit();
-};
+export const createTransfer = async (input: ShopTransferInput) => { assertUserInput(input); requireWholeRupees(input.amount, 'Transfer'); return transferRequest({action:'create',id:input.id,fromShopId:input.fromShopId,toShopId:input.toShopId,amount:input.amount,note:input.note}); };
 
 export const getTransfer = async (transferId: string): Promise<ShopTransferRecord | null> => {
   const transferSnapshot = await getDoc(doc(db, SHOP_TRANSFERS, transferId));
@@ -308,135 +259,19 @@ export const getTransfer = async (transferId: string): Promise<ShopTransferRecor
     : null;
 };
 
-export const updateTransfer = async (input: ShopTransferUpdateInput) => runTransaction(db, async (transaction) => {
-  assertUserInput(input);
-  const transferRef = doc(db, SHOP_TRANSFERS, input.id);
-  const transferSnapshot = await transaction.get(transferRef);
-  const existing = transferSnapshot.exists()
-    ? mapTransferRecord(transferSnapshot.id, transferSnapshot.data())
-    : null;
-  if (!existing) throw new Error('Transfer entry was not found.');
+export const updateTransfer = async (input: ShopTransferUpdateInput) => { assertUserInput(input); requireWholeRupees(input.amount, 'Transfer'); return transferRequest<{previousAmount:number;amount:number;amountDifference:number;fromShopId:ShopId;toShopId:ShopId}>({action:'update',id:input.id,amount:input.amount,note:input.note}); };
 
-  const amountDifference = input.amount - existing.amount;
-  const updatedAt = new Date().toISOString();
-
-  if (amountDifference !== 0) {
-    const senderRef = doc(db, SHOP_CASH, existing.fromShopId);
-    const receiverRef = doc(db, SHOP_CASH, existing.toShopId);
-    const senderSnapshot = await transaction.get(senderRef);
-    if (!senderSnapshot.exists()) {
-      throw new Error('Both shop balances must be initialized before editing this transfer.');
-    }
-
-    const sender = senderSnapshot.data();
-    if (!sender.initializedAt) {
-      throw new Error('Both shop balances must be initialized before editing this transfer.');
-    }
-
-    const nextSenderBalance = numberOrZero(sender.availableBalance) - amountDifference;
-    if (amountDifference > 0 && nextSenderBalance < 0) {
-      throw new Error(INSUFFICIENT_TRANSFER_EDIT_BALANCE);
-    }
-
-    transaction.update(senderRef, {
-      availableBalance: increment(-amountDifference),
-      totalTransferredOut: increment(amountDifference),
-      lastCashOperationId: input.id,
-      lastCashOperationType: 'transfer_edit',
-      updatedAt
-    });
-    transaction.update(receiverRef, {
-      availableBalance: increment(amountDifference),
-      totalTransferredIn: increment(amountDifference),
-      lastCashOperationId: input.id,
-      lastCashOperationType: 'transfer_edit',
-      updatedAt
-    });
-  }
-
-  transaction.update(transferRef, {
-    amount: input.amount,
-    note: input.note.trim(),
-    updatedAt: serverTimestamp(),
-    updatedBy: input.updatedBy
-  });
-
-  return {
-    previousAmount: existing.amount,
-    amount: input.amount,
-    amountDifference,
-    fromShopId: existing.fromShopId,
-    toShopId: existing.toShopId
-  };
-});
-
-export const deleteTransfer = async (transferId: string) => runTransaction(db, async (transaction) => {
-  const transferRef = doc(db, SHOP_TRANSFERS, transferId);
-  const transferSnapshot = await transaction.get(transferRef);
-  const existing = transferSnapshot.exists()
-    ? mapTransferRecord(transferSnapshot.id, transferSnapshot.data())
-    : null;
-  if (!existing) throw new Error('Transfer entry was not found.');
-
-  const senderRef = doc(db, SHOP_CASH, existing.fromShopId);
-  const receiverRef = doc(db, SHOP_CASH, existing.toShopId);
-  const senderSnapshot = await transaction.get(senderRef);
-  const receiverSnapshot = await transaction.get(receiverRef);
-  if (!senderSnapshot.exists() || !receiverSnapshot.exists()) {
-    throw new Error('Both shop balances must be initialized before deleting this transfer.');
-  }
-
-  const sender = senderSnapshot.data();
-  const receiver = receiverSnapshot.data();
-  if (!sender.initializedAt || !receiver.initializedAt) {
-    throw new Error('Both shop balances must be initialized before deleting this transfer.');
-  }
-  if (
-    numberOrZero(sender.totalTransferredOut) < existing.amount
-    || numberOrZero(receiver.totalTransferredIn) < existing.amount
-  ) {
-    throw new Error('Transfer totals are inconsistent. The transfer was not deleted.');
-  }
-
-  const updatedAt = new Date().toISOString();
-  transaction.update(senderRef, {
-    availableBalance: increment(existing.amount),
-    totalTransferredOut: increment(-existing.amount),
-    lastCashOperationId: existing.id,
-    lastCashOperationType: 'transfer_delete',
-    updatedAt
-  });
-  transaction.update(receiverRef, {
-    availableBalance: increment(-existing.amount),
-    totalTransferredIn: increment(-existing.amount),
-    lastCashOperationId: existing.id,
-    lastCashOperationType: 'transfer_delete',
-    updatedAt
-  });
-  transaction.delete(transferRef);
-
-  return existing;
-});
+export const deleteTransfer = async (transferId:string) => { assertUserInput({id:transferId}); return transferRequest<ShopTransferRecord>({action:'delete',id:transferId}); };
 
 export const createCashAdjustment = async (input: CashAdjustmentInput) => {
-  assertUserInput(input);
-  const delta = input.direction === 'add' ? input.amount : -input.amount;
-  const batch = writeBatch(db);
-  batch.set(doc(db, CASH_ADJUSTMENTS, input.id), {
-    shopId: input.shopId,
-    amount: input.amount,
-    direction: input.direction,
-    reason: input.reason.trim(),
-    createdAt: serverTimestamp(),
-    createdBy: input.createdBy
+  assertUserInput(input);requireWholeRupees(input.amount, 'Adjustment');
+  await runTransaction(db,async transaction=>{
+    const ref=doc(db,SHOP_CASH,input.shopId),snapshot=await transaction.get(ref);
+    if(!snapshot.exists())throw new Error('The shop balance is not initialized.');
+    const delta=input.direction==='add'?input.amount:-input.amount;
+    transaction.set(doc(db,CASH_ADJUSTMENTS,input.id),{shopId:input.shopId,amount:input.amount,direction:input.direction,reason:input.reason.trim(),createdAt:serverTimestamp(),createdBy:input.createdBy});
+    transaction.update(ref,{...cashBalanceFields(transaction,input.shopId,numberOrZero(snapshot.data().availableBalance),delta,input.id),lastCashOperationId:input.id,lastCashOperationType:'adjustment',updatedAt:new Date().toISOString()});
   });
-  batch.update(doc(db, SHOP_CASH, input.shopId), {
-    availableBalance: increment(delta),
-    lastCashOperationId: input.id,
-    lastCashOperationType: 'adjustment',
-    updatedAt: new Date().toISOString()
-  });
-  await batch.commit();
 };
 
 const mapExpenseHistory = (snapshot: QueryDocumentSnapshot<DocumentData>): CashHistoryItem => {
@@ -641,7 +476,7 @@ export const getFriendlyCashError = (
 ) => {
   console.error(`Cash App ${action} error`, error);
   const code = typeof error === 'object' && error !== null && 'code' in error
-    ? String((error as { code?: unknown }).code)
+    ? String((error as { code?: unknown }).code).replace('functions/', '')
     : '';
 
   if (code === 'permission-denied') return 'This action is not permitted. Please contact Admin.';
