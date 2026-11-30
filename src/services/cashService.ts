@@ -1,3 +1,4 @@
+import { getPersonalHistoryMonth, getPersonalPreviousDates } from './staffCashService';
 import { expenseRequest, transferRequest } from './cashTransferService';
 import { cashBalanceFields } from './cashRounding';
 import { requireWholeRupees } from '../utils/wholeRupees';
@@ -174,6 +175,7 @@ export const updateExpense = async (input: CashExpenseUpdateInput) => runTransac
     throw new Error('Expense totals are inconsistent. The entry was not updated.');
   }
 
+  transaction.set(doc(db, 'staffCashPending', `${existing.shopId}_cashExpenses_${existing.id}`), { shopId: existing.shopId, source: 'cashExpenses', sourceId: existing.id, updatedAt: serverTimestamp() });
   const correctionId = createExpenseCorrectionId();
   transaction.set(doc(db, CASH_EXPENSE_CORRECTIONS, correctionId), {
     expenseId: existing.id,
@@ -223,6 +225,7 @@ export const deleteExpense = async (expenseId: string, deletedBy: string) => run
     throw new Error('Expense totals are inconsistent. The entry was not deleted.');
   }
 
+  transaction.set(doc(db, 'staffCashPending', `${existing.shopId}_cashExpenses_${existing.id}`), { shopId: existing.shopId, source: 'cashExpenses', sourceId: existing.id, updatedAt: serverTimestamp() });
   const correctionId = createExpenseCorrectionId();
   transaction.set(doc(db, CASH_EXPENSE_CORRECTIONS, correctionId), {
     expenseId: existing.id,
@@ -279,6 +282,7 @@ const mapExpenseHistory = (snapshot: QueryDocumentSnapshot<DocumentData>): CashH
   return {
     id: snapshot.id,
     kind: 'expense',
+    actorUid: typeof data.createdBy === 'string' ? data.createdBy : undefined,
     amount: numberOrZero(data.amount),
     title: String(data.description || 'Expense'),
     detail: getExpenseCategoryLabel(expenseCategory),
@@ -298,6 +302,7 @@ const mapTransferHistory = (
   return {
     id: snapshot.id,
     kind: direction === 'out' ? 'transfer-out' : 'transfer-in',
+    actorUid: typeof data.createdBy === 'string' ? data.createdBy : undefined,
     amount: numberOrZero(data.amount),
     title: direction === 'out' ? `Transfer to ${getShopName(otherShopId)}` : `Received from ${getShopName(otherShopId)}`,
     detail: detail || undefined,
@@ -311,6 +316,7 @@ const mapAdjustmentHistory = (snapshot: QueryDocumentSnapshot<DocumentData>): Ca
   return {
     id: snapshot.id,
     kind: incoming ? 'adjustment-in' : 'adjustment-out',
+    actorUid: typeof data.createdBy === 'string' ? data.createdBy : undefined,
     amount: numberOrZero(data.amount),
     title: incoming ? 'Admin amount added' : 'Admin amount deducted',
     detail: String(data.reason || '').trim() || undefined,
@@ -328,6 +334,7 @@ const mapCollectionHistory = (snapshot: QueryDocumentSnapshot<DocumentData>): Ca
   return {
     id: snapshot.id,
     kind: 'collection',
+    actorUid: typeof data.collectorUid === 'string' ? data.collectorUid : undefined,
     amount: numberOrZero(data.cashSyncedAmount),
     title: customerName ? `Payment from ${customerName}` : 'Customer payment',
     detail: detail || undefined,
@@ -396,7 +403,14 @@ const readHistoryMonth = async (
     where('createdAt', '<', getRangeBoundary(source, end)),
     orderBy('createdAt', 'desc')
   ));
-  return snapshot.docs.map(source.mapRow);
+  const items = snapshot.docs.map(source.mapRow);
+  const names = new Map<string, string>();
+  await Promise.all([...new Set(items.map(item => item.actorUid).filter((uid): uid is string => Boolean(uid)))].map(async uid => {
+    const person = await getDoc(doc(db, 'users', uid));
+    const data = person.data();
+    names.set(uid, data ? String(data.name || uid) : 'Former Staff');
+  }));
+  return items.map(item => ({ ...item, staffName: item.actorUid ? names.get(item.actorUid) : 'Unassigned / existing record' }));
 };
 
 const readPreviousHistoryDates = async (
@@ -431,15 +445,17 @@ export const getCashCategoryHistoryMonth = (
   shopId: ShopId,
   category: CashHistoryCategory,
   start: Date,
-  end: Date
- ) => readHistoryMonth(getCategoryHistorySource(shopId, category), start, end)
+  end: Date,
+  staffUid?: string
+ ) => staffUid ? getPersonalHistoryMonth(shopId, staffUid, start, end, category) : readHistoryMonth(getCategoryHistorySource(shopId, category), start, end)
   .then(items => category === 'fuel' ? items.filter(item => item.expenseCategory === 'fuel') : items);
 
 export const getCashCategoryPreviousHistoryDates = (
   shopId: ShopId,
   category: CashHistoryCategory,
-  before: Date
-) => readPreviousHistoryDates(getCategoryHistorySource(shopId, category), before);
+  before: Date,
+  staffUid?: string
+) => staffUid ? getPersonalPreviousDates(shopId, staffUid, before) : readPreviousHistoryDates(getCategoryHistorySource(shopId, category), before);
 
 const getAllHistorySources = (shopId: ShopId) => [
   getCategoryHistorySource(shopId, 'collections'),
@@ -452,8 +468,10 @@ const getAllHistorySources = (shopId: ShopId) => [
 export const getCashHistoryMonth = async (
   shopId: ShopId,
   start: Date,
-  end: Date
+  end: Date,
+  staffUid?: string
 ): Promise<CashHistoryItem[]> => {
+  if (staffUid) return getPersonalHistoryMonth(shopId, staffUid, start, end);
   const groups = await Promise.all(
     getAllHistorySources(shopId).map((source) => readHistoryMonth(source, start, end))
   );
@@ -462,8 +480,9 @@ export const getCashHistoryMonth = async (
 
 export const getCashPreviousHistoryDates = async (
   shopId: ShopId,
-  before: Date
-): Promise<Date[]> => (
+  before: Date,
+  staffUid?: string
+): Promise<Date[]> => staffUid ? getPersonalPreviousDates(shopId, staffUid, before) : (
   (await Promise.all(
     getAllHistorySources(shopId).map((source) => readPreviousHistoryDates(source, before))
   )).flat()
@@ -478,6 +497,7 @@ export const getFriendlyCashError = (
     ? String((error as { code?: unknown }).code).replace('functions/', '')
     : '';
 
+  if (code === 'staff-balances-not-enabled') return 'Admin must enable separate Staff balances first.';
   if (code === 'unauthenticated') return 'Sign in again before saving cash changes.';
   if (code === 'permission-denied') return 'This action is not permitted. Please contact Admin.';
   if (code === 'unavailable' || code === 'network-request-failed' || code === 'deadline-exceeded') return 'Connection interrupted. Refresh to check whether it saved before retrying.';

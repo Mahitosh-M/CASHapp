@@ -1,3 +1,4 @@
+import { StaffCashOverview } from '../components/StaffCashOverview';
 import { ChartNoAxesCombined, CircleMinus, CirclePlus, IndianRupee, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
@@ -122,6 +123,8 @@ export const AdminPage = () => {
   return (
     <div className="page admin-page">
       <PageHeader title="Admin" subtitle={`Controls and accounting for ${selectedShopName}`} />
+
+      <StaffCashOverview />
 
       <div className="admin-view-tabs" role="tablist" aria-label="Admin view">
         <button type="button" role="tab" aria-selected={adminView === 'adjust'} className={adminView === 'adjust' ? 'selected' : ''} onClick={() => setAdminView('adjust')}>

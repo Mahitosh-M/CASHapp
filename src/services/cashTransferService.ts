@@ -1,4 +1,4 @@
-﻿import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { app } from '../firebase';
 const functions = getFunctions(app, 'asia-south1');
 if (import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {
@@ -10,3 +10,7 @@ export async function transferRequest<T>(payload: Record<string, unknown>): Prom
 }
 
 export async function expenseRequest<T>(payload:Record<string,unknown>):Promise<T>{return (await httpsCallable<Record<string,unknown>,T>(functions,'createCashExpense')(payload)).data;}
+
+export async function staffCashRequest<T>(name: 'activateStaffCash' | 'manageStaffCashAllocation', payload: Record<string, unknown>): Promise<T> {
+  return (await httpsCallable<Record<string, unknown>, T>(functions, name)(payload)).data;
+}

@@ -2441,3 +2441,22 @@ button:disabled {
 .fuel-view-actions button[aria-pressed=true]{background:#243122;color:#fff8e7;}
 .fuel-view-actions button:focus-visible{outline:3px solid #b68b20;outline-offset:3px;}
 .fuel-view-actions button:disabled{opacity:.6;cursor:wait;}
+
+/* Individual Staff cash custody */
+.staff-cash-overview { margin: 18px 0; padding: 18px; border: 1px solid #c9a548; border-radius: 18px; background: #141b2b; }
+.staff-cash-overview h2, .staff-cash-overview h3 { margin: 0 0 14px; }
+.staff-cash-overview h3 { margin-top: 20px; }
+.staff-cash-overview p { color: #cbd5e1; line-height: 1.5; }
+.staff-cash-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.staff-cash-totals article { display: flex; flex-direction: column; gap: 8px; padding: 14px 10px; background: #080d18; border-radius: 12px; min-width: 0; }
+.staff-cash-totals span { color: #cbd5e1; font-size: 13px; }
+.staff-cash-totals strong { font-size: clamp(17px, 5vw, 26px); overflow-wrap: anywhere; }
+.staff-balance-list { margin: 16px 0; }
+.staff-balance-list article { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #334155; }
+.staff-balance-list article > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.staff-balance-list small { color: #94a3b8; }
+.staff-balance-list b { font-size: 19px; white-space: nowrap; }
+.history-staff-name { color: #e9c97a !important; font-weight: 650; }
+.balance-value.negative, .staff-cash-overview .negative, .admin-current-balance strong.negative { color: #ff5268; font-weight: 900; }
+
+.staff-cash-overview label > input { width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #172554; font: inherit; box-sizing: border-box; }

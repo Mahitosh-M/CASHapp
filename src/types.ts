@@ -113,6 +113,10 @@ export interface CashHistoryItem {
   amount: number;
   title: string;
   detail?: string;
+  actorUid?: string;
+  staffName?: string;
+  sourceId?: string;
+  source?: string;
   expenseCategory?: ExpenseCategory;
   createdAt?: Timestamp | string | null;
 }
