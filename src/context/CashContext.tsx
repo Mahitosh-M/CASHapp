@@ -1,16 +1,11 @@
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import { getPersonalCashSummary, staffCashAccountId } from '../services/staffCashService';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { getFriendlyCashError, getShopCash } from '../services/cashService';
 import type { CashAdjustmentDirection, ShopCashSummary } from '../types';
-import {
-  applyAdjustmentToSummary,
-  applyExpenseToSummary,
-  applyExpenseDeletionToSummary,
-  applyExpenseEditToSummary,
-  applyInitializationToSummary,
-  applyTransferDeletionToSummary,
-  applyTransferToSummary
-} from '../utils/cash';
+
 
 const SUMMARY_RESUME_COOLDOWN_MS = 30_000;
 
@@ -32,7 +27,7 @@ interface CashContextValue {
 const CashContext = createContext<CashContextValue | undefined>(undefined);
 
 export const CashProvider = ({ children }: { children: ReactNode }) => {
-  const { currentShopId, firebaseUser } = useAuth();
+  const { currentShopId, firebaseUser, profile } = useAuth();
   const [summary, setSummary] = useState<ShopCashSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState('');
@@ -47,7 +42,8 @@ export const CashProvider = ({ children }: { children: ReactNode }) => {
     setSummaryError('');
 
     try {
-      const nextSummary = await getShopCash(currentShopId);
+      const shop = await getShopCash(currentShopId);
+      const nextSummary = profile?.role === 'Staff' && firebaseUser ? await getPersonalCashSummary(shop, firebaseUser.uid) : shop;
       if (activeRequest !== summaryRequestId.current) return;
       setSummary(nextSummary);
     } catch (error) {
@@ -57,7 +53,7 @@ export const CashProvider = ({ children }: { children: ReactNode }) => {
     } finally {
       if (activeRequest === summaryRequestId.current) setSummaryLoading(false);
     }
-  }, [currentShopId]);
+  }, [currentShopId, firebaseUser, profile?.role]);
 
   useEffect(() => {
     ++summaryRequestId.current;
@@ -87,44 +83,37 @@ export const CashProvider = ({ children }: { children: ReactNode }) => {
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
   }, [currentShopId, firebaseUser, refreshSummary]);
 
-  const applyExpenseLocally = (amount: number) => {
-    setSummary((current) => current ? applyExpenseToSummary(current, amount) : current);
-  };
+  useEffect(() => {
+    if (!currentShopId || !firebaseUser || !profile) return;
+    const ref = profile.role === 'Staff'
+      ? doc(db, 'staffCashAccounts', staffCashAccountId(currentShopId, firebaseUser.uid))
+      : doc(db, 'shopCash', currentShopId);
+    let first = true;
+    return onSnapshot(ref, () => {
+      if (first) { first = false; return; }
+      void refreshSummary();
+    }, () => setSummaryError('Balance updates could not be loaded. Refresh to retry.'));
+  }, [currentShopId, firebaseUser, profile?.role, refreshSummary]);
 
-  const applyExpenseEditLocally = (previousAmount: number, nextAmount: number) => {
-    setSummary((current) => current
-      ? applyExpenseEditToSummary(current, previousAmount, nextAmount)
-      : current);
-  };
+  useEffect(() => {
+    if (profile?.role !== 'Staff' || !currentShopId || !firebaseUser) return;
+    let first = true;
+    return onSnapshot(doc(db, 'staffCashSettings', 'current'), () => {
+      if (first) { first = false; return; }
+      void refreshSummary();
+    }, () => setSummaryError('Staff balance settings could not be loaded.'));
+  }, [currentShopId, firebaseUser, profile?.role, refreshSummary]);
 
-  const applyExpenseDeletionLocally = (amount: number) => {
-    setSummary((current) => current ? applyExpenseDeletionToSummary(current, amount) : current);
-  };
-
-  const applyInitializationLocally = (openingBalance: number, initializedBy: string) => {
-    if (!currentShopId) return;
-    setSummary((current) => applyInitializationToSummary(current, currentShopId, openingBalance, initializedBy));
-  };
-
-  const applyTransferLocally = (amount: number) => {
-    setSummary((current) => current ? applyTransferToSummary(current, amount, 'out') : current);
-  };
-
-  const applyTransferEditLocally = (amountDifference: number) => {
-    setSummary((current) => current
-      ? applyTransferToSummary(current, amountDifference, 'out')
-      : current);
-  };
-
-  const applyTransferDeletionLocally = (amount: number) => {
-    setSummary((current) => current
-      ? applyTransferDeletionToSummary(current, amount)
-      : current);
-  };
-
-  const applyAdjustmentLocally = (amount: number, direction: CashAdjustmentDirection) => {
-    setSummary((current) => current ? applyAdjustmentToSummary(current, amount, direction) : current);
-  };
+  // Read confirmed server balances after a mutation. A live snapshot may have
+  // already observed the write, so applying the delta again would double-count.
+  const applyExpenseLocally = (_amount: number) => { void refreshSummary(); };
+  const applyExpenseEditLocally = (_before: number, _after: number) => { void refreshSummary(); };
+  const applyExpenseDeletionLocally = (_amount: number) => { void refreshSummary(); };
+  const applyInitializationLocally = (_amount: number, _uid: string) => { void refreshSummary(); };
+  const applyTransferLocally = (_amount: number) => { void refreshSummary(); };
+  const applyTransferEditLocally = (_amount: number) => { void refreshSummary(); };
+  const applyTransferDeletionLocally = (_amount: number) => { void refreshSummary(); };
+  const applyAdjustmentLocally = (_amount: number, _direction: CashAdjustmentDirection) => { void refreshSummary(); };
 
   const value = useMemo<CashContextValue>(() => ({
     summary,

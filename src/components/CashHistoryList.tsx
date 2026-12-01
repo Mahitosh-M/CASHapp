@@ -50,15 +50,16 @@ export const CashHistoryList = ({
           <div className="history-copy">
             <strong>{item.title}</strong>
             {item.detail ? <span>{item.detail}</span> : null}
+            {item.staffName ? <span className="history-staff-name">{item.staffName}</span> : null}
             <time>{formatActivityTime(item)}</time>
           </div>
           <div className="history-side">
             <div className="history-amount">{positive ? '+' : '-'} {formatMoney(item.amount)}</div>
-            {item.kind === 'transfer-out' && onEditTransfer ? (
+            {item.kind === 'transfer-out' && (!item.source || item.source === 'shopTransfers') && onEditTransfer ? (
               <button
                 className="icon-button history-edit-button"
                 type="button"
-                onClick={() => onEditTransfer(item.id)}
+                onClick={() => onEditTransfer(item.sourceId || item.id)}
                 title="Edit transfer"
                 aria-label={`Edit transfer of ${formatMoney(item.amount)}`}
               >

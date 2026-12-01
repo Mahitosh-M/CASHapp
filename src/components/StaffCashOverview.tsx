@@ -1,0 +1,121 @@
+import { IndianRupee } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, limit, query, where } from 'firebase/firestore';
+import { db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
+import { useCash } from '../context/CashContext';
+import { activateStaffBalances, allocateStaffBalance } from '../services/staffCashService';
+import { formatMoney, isValidMoneyAmount, parseMoneyInput } from '../utils/cash';
+import { WholeRupeeInput } from './WholeRupeeInput';
+
+type Person = { uid: string; name: string; availableBalance: number; active: boolean };
+type Allocation = { id: string; staffName: string; amount: number; direction: string; note: string };
+export function StaffCashOverview() {
+  const { currentShopId, profile } = useAuth();
+  const { summary, refreshSummary } = useCash();
+  const [pending, setPending] = useState(false);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [allocations, setAllocations] = useState<Allocation[]>([]);
+  const [staffUid, setStaffUid] = useState('');
+  const [direction, setDirection] = useState<'allocate' | 'return'>('allocate');
+  const [amountText, setAmountText] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const operationId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!currentShopId || profile?.role !== 'Admin') return;
+    let active = true;
+    let staff: Person[] = [], accounts: Person[] = [];
+    const merge = () => {
+      const byUid = new Map(staff.map(person => [person.uid, person]));
+      accounts.forEach(account => byUid.set(account.uid, { ...account, active: byUid.get(account.uid)?.active ?? false }));
+      const next = [...byUid.values()].sort((a, b) => a.name.localeCompare(b.name));
+      if (active) { setPeople(next); setStaffUid(value => next.some(p => p.uid === value) ? value : next[0]?.uid || ''); }
+    };
+    setPending(false); setEnabled(null); setPeople([]); setAllocations([]); setError(''); setNotice('');
+    operationId.current = null;
+    void Promise.all([
+      getDoc(doc(db, 'staffCashSettings', 'current')),
+      getDocs(query(collection(db, 'users'), where('role', '==', 'Staff'), where('shopId', '==', currentShopId))),
+    ]).then(([settings, users]) => {
+      if (!active) return;
+      setEnabled(settings.exists());
+      staff = users.docs.map(row => ({ uid: row.id, name: String(row.data().name || row.id), availableBalance: 0, active: row.data().active === true }));
+      merge();
+    }).catch(() => active && setError('Staff balances could not be loaded.'));
+    const stopPending = onSnapshot(query(collection(db, 'staffCashPending'), where('shopId', '==', currentShopId), limit(1)), snapshot => { if (active) setPending(!snapshot.empty); }, () => { if (active) { setPending(true); setError('Cash update status could not be loaded.'); } });
+    const stopAccounts = onSnapshot(query(collection(db, 'staffCashAccounts'), where('shopId', '==', currentShopId)), snapshot => {
+      accounts = snapshot.docs.map(row => ({ uid: row.data().uid, name: row.data().name, availableBalance: row.data().availableBalance, active: false }));
+      merge();
+    }, () => active && setError('Staff balances could not be loaded.'));
+    const stopAllocations = onSnapshot(query(collection(db, 'staffCashAllocations'), where('shopId', '==', currentShopId), orderBy('createdAt', 'desc'), limit(20)), snapshot => {
+      if (active) setAllocations(snapshot.docs.slice(0, 20).map(row => ({ id: row.id, ...row.data() } as Allocation)));
+    }, () => active && setError('Cash allocation history could not be loaded.'));
+    return () => { active = false; stopAccounts(); stopAllocations(); stopPending(); };
+  }, [currentShopId, profile?.role]);
+
+  if (profile?.role !== 'Admin') return null;
+  const unassigned = (summary?.availableBalance ?? 0) - people.reduce((sum, person) => sum + person.availableBalance, 0);
+  const resetId = () => { operationId.current = null; setNotice(''); };
+  const activate = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try { await activateStaffBalances(); setEnabled(true); setNotice('Separate Staff balances enabled. Existing cash remains unassigned.'); }
+    catch { setError('Staff balances could not be enabled. Try again.'); }
+    finally { setBusy(false); }
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || pending || !currentShopId) return;
+    const cashAmount = parseMoneyInput(amountText);
+    if (!staffUid || !isValidMoneyAmount(cashAmount)) { setError('Select Staff and enter a positive whole rupee amount.'); return; }
+    if (direction === 'allocate' && cashAmount > unassigned) { setError('Insufficient unassigned shop cash.'); return; }
+    if (direction === 'return' && cashAmount > (people.find(p => p.uid === staffUid)?.availableBalance ?? 0)) { setError('Staff does not have that much cash to return.'); return; }
+    operationId.current ||= doc(collection(db, 'staffCashAllocations')).id;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await allocateStaffBalance({ id: operationId.current, shopId: currentShopId, staffUid, amount: cashAmount, direction, note: note.trim() });
+      operationId.current = null; setAmountText(''); setNote('');
+      await refreshSummary(); setNotice('Cash allocation saved. Shop total is unchanged.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Cash allocation could not be saved. Refresh before retrying.');
+    } finally { setBusy(false); }
+  };
+  return <section className="staff-cash-overview" aria-label="Staff cash balances">
+    <h2>Staff balances</h2>
+    {error && <div className="notice error" role="alert">{error}</div>}
+    {notice && <div className="notice success" role="status">{notice}</div>}
+    {enabled === null ? <p>Loading Staff balances...</p> : !enabled ? <>
+      <p>Existing records stay unchanged. Current shop cash starts unassigned; new Staff collections and spending will use separate balances.</p>
+      <button type="button" className="primary-button" disabled={busy} onClick={() => void activate()}>{busy ? 'Enabling...' : 'Enable separate Staff balances'}</button>
+    </> : <>
+      <div className="staff-cash-totals">
+        <article><span>Shop total</span><strong className={(summary?.availableBalance ?? 0) < 0 ? 'negative' : ''}>{formatMoney(summary?.availableBalance ?? 0)}</strong></article>
+        <article><span>Unassigned cash</span><strong className={unassigned < 0 ? 'negative' : ''}>{formatMoney(unassigned)}</strong></article>
+      </div>
+      <div className="staff-balance-list">
+        {people.map(person => <article key={person.uid}><div><strong>{person.name}</strong>{!person.active && <small>Inactive / previous assignment</small>}</div><b className={person.availableBalance < 0 ? 'negative' : ''}>{formatMoney(person.availableBalance)}</b></article>)}
+        {!people.length && <p>No Staff assigned to this shop.</p>}
+      </div>
+      {pending && <p role="status">Updating Staff balances...</p>}
+      <form className="cash-form" onSubmit={event => void submit(event)}>
+        <h3>Allocate or return shop cash</h3>
+        <label>Staff<select aria-label="Staff" value={staffUid} disabled={busy} onChange={event => { setStaffUid(event.target.value); resetId(); }}>
+          <option value="">Select Staff</option>{people.map(person => <option key={person.uid} value={person.uid}>{person.name}</option>)}
+        </select></label>
+        <label>Action<select aria-label="Action" value={direction} disabled={busy} onChange={event => { setDirection(event.target.value as typeof direction); resetId(); }}>
+          <option value="allocate">Allocate unassigned cash to Staff</option><option value="return">Return Staff cash to shop</option>
+        </select></label>
+        <label>Amount<span className="money-input"><IndianRupee size={21} /><WholeRupeeInput value={amountText} disabled={busy} onValueChange={value => { setAmountText(value); resetId(); }} /></span></label>
+        <label>Note<input value={note} maxLength={160} disabled={busy} onChange={event => { setNote(event.target.value); resetId(); }} /></label>
+        <button type="submit" className="primary-button" disabled={busy || pending || !summary?.initializedAt}>{busy ? 'Saving...' : 'Save allocation'}</button>
+      </form>
+      <h3>Recent allocations</h3>
+      <div className="staff-balance-list">{allocations.map(row => <article key={row.id}><div><strong>{row.staffName}</strong><small>{row.direction === 'allocate' ? 'Allocated by Admin' : 'Returned to shop'}{row.note ? ` ? ${row.note}` : ''}</small></div><b>{formatMoney(row.amount)}</b></article>)}</div>
+    </>}
+  </section>;
+}

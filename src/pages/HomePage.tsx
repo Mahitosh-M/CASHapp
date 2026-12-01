@@ -1,3 +1,4 @@
+import { StaffCashOverview } from '../components/StaffCashOverview';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -130,7 +131,7 @@ export const HomePage = () => {
       ) : null}
 
       <section className="balance-panel" aria-label="Available amount">
-        <div className="balance-label">AVAILABLE AMOUNT</div>
+        <div className="balance-label">{profile?.role === 'Staff' ? 'MY STAFF BALANCE' : 'SHOP TOTAL BALANCE'}</div>
         {summaryLoading ? <div className="balance-skeleton" /> : (
           <div className={`balance-value ${(summary?.availableBalance ?? 0) < 0 ? 'negative' : ''}`}>
             {formatMoney(summary?.availableBalance ?? 0)}
@@ -188,6 +189,8 @@ export const HomePage = () => {
           </form>
         </section>
       ) : null}
+
+      {profile?.role === 'Admin' && <StaffCashOverview />}
 
       <section className="summary-grid" aria-label="Cash totals">
         <button className="summary-item collection-tone" type="button" onClick={() => navigate('/history/collections')}>
