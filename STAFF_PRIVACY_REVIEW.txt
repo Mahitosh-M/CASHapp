@@ -1,0 +1,26 @@
+Cashapp development review - 2026-12-01
+Branch: dev-staff-summary-privacy
+Base: main d897a94
+
+Collections, Expenses, Transferred In and Transferred Out summary tiles are
+Admin-only. Staff category URLs redirect to personal History. Staff retain
+their own balance, personal History and expense/purchase/EMI/transfer actions.
+Admin retains all four summary tiles and their linked category pages.
+
+The current login source already initializes email/password as empty strings
+and contains no displayed demo credentials or demo login shortcuts. Both the
+rendered login and actual browser behavior were verified. No real Auth accounts
+were deleted or modified. Browser tests create and remove throwaway local-only
+accounts using a random password, never a fixed password embedded in the app.
+
+Verification:
+- Production build passed.
+- 55 unit checks passed; 12 pre-existing Cashapp Firestore integration tests
+  were skipped outside their separate emulator setup.
+- Actual browser verification passed for Staff/Admin tile visibility, all four
+  Staff category URL redirects, Admin category access, empty login fields,
+  absent demo credentials and 390px mobile layout.
+- No financial records, backend rules or main branch changes.
+
+Browser test: tools/verify-staff-privacy-browser.cjs (requires Playwright locally).
+No merge, GitHub push or deployment performed.

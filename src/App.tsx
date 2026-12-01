@@ -27,13 +27,13 @@ const AppRoutes = () => {
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="expense" element={<ExpensePage />} />
-          <Route path="expense/:expenseId/edit" element={profile.role === 'Admin' ? <EditExpensePage /> : <Navigate to="/history/expenses" replace />} />
+          <Route path="expense/:expenseId/edit" element={profile.role === 'Admin' ? <EditExpensePage /> : <Navigate to="/history" replace />} />
           <Route path="transfer" element={<TransferPage />} />
           <Route path="purchase" element={<PurchasePage />} />
           <Route path="emi" element={<EmiPage />} />
           <Route path="transfer/:transferId/edit" element={<EditTransferPage />} />
           <Route path="history" element={<HistoryPage />} />
-          <Route path="history/:category" element={<CategoryHistoryPage />} />
+          <Route path="history/:category" element={profile.role === 'Admin' ? <CategoryHistoryPage /> : <Navigate to="/history" replace />} />
           <Route path="admin" element={profile.role === 'Admin' ? <AdminPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
