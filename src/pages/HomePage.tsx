@@ -192,7 +192,7 @@ export const HomePage = () => {
 
       {profile?.role === 'Admin' && <StaffCashOverview />}
 
-      <section className="summary-grid" aria-label="Cash totals">
+      {profile?.role === 'Admin' ? <section className="summary-grid" aria-label="Cash totals">
         <button className="summary-item collection-tone" type="button" onClick={() => navigate('/history/collections')}>
           <ReceiptText size={20} />
           <span>Collections</span>
@@ -213,7 +213,7 @@ export const HomePage = () => {
           <span>Transferred Out</span>
           <strong>{formatMoney(summary?.totalTransferredOut ?? 0)}</strong>
         </button>
-      </section>
+      </section> : null}
     </div>
   );
 };
