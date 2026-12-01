@@ -1,9 +1,7 @@
 import { roundCashBalance } from './wholeRupees';
 import type {
   CashAdjustmentDirection,
-  CashBalanceSnapshot,
   CashHistoryItem,
-  CashMovement,
   ShopCashSummary,
   ShopId
 } from '../types';
@@ -42,45 +40,6 @@ export const formatMoney = (amount: number) => new Intl.NumberFormat('en-IN', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2
 }).format(Math.round(amount * 100) / 100);
-
-const toPaisePrecision = (amount: number) => Math.round(amount * 100) / 100;
-
-export const createCashBalanceSnapshot = (summary: ShopCashSummary): CashBalanceSnapshot => ({
-  availableBalance: toPaisePrecision(summary.availableBalance),
-  totalCollections: toPaisePrecision(summary.totalCollections),
-  totalExpenses: toPaisePrecision(summary.totalExpenses),
-  totalTransferredIn: toPaisePrecision(summary.totalTransferredIn),
-  totalTransferredOut: toPaisePrecision(summary.totalTransferredOut),
-  openingBalance: toPaisePrecision(summary.openingBalance)
-});
-
-export const detectCashMovement = (
-  previous: CashBalanceSnapshot,
-  current: CashBalanceSnapshot
-): CashMovement | null => {
-  const balanceChange = current.availableBalance - previous.availableBalance;
-  if (balanceChange === 0) return null;
-
-  const direction = balanceChange > 0 ? 'in' : 'out';
-  let kind: CashMovement['kind'] = 'adjustment';
-
-  if (direction === 'in') {
-    if (current.totalTransferredIn > previous.totalTransferredIn) kind = 'transfer-in';
-    else if (current.totalCollections > previous.totalCollections) kind = 'collection';
-    else if (current.openingBalance > previous.openingBalance) kind = 'initialization';
-  } else if (current.totalExpenses > previous.totalExpenses) {
-    kind = 'expense';
-  } else if (current.totalTransferredOut > previous.totalTransferredOut) {
-    kind = 'transfer-out';
-  }
-
-  return {
-    direction,
-    kind,
-    amount: Math.abs(balanceChange),
-    balance: current.availableBalance
-  };
-};
 
 export const applyExpenseToSummary = (summary: ShopCashSummary, amount: number): ShopCashSummary => ({
   ...summary,

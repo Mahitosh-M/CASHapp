@@ -1,94 +1,13 @@
 import { History, Home, LogOut, ShieldCheck, WalletCards, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { CashMovementPopup } from './CashMovementPopup';
 import { InstallAppPrompt } from './InstallAppPrompt';
 import { useAuth } from '../context/AuthContext';
-import { useCash } from '../context/CashContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import type { CashBalanceSnapshot, CashMovement } from '../types';
-import { createCashBalanceSnapshot, detectCashMovement } from '../utils/cash';
 import { SHOP_OPTIONS, getShopName } from '../utils/shops';
 
-const CASH_SNAPSHOT_PREFIX = 'cashAppBalanceSeen';
-const snapshotFields: Array<keyof CashBalanceSnapshot> = [
-  'availableBalance',
-  'totalCollections',
-  'totalExpenses',
-  'totalTransferredIn',
-  'totalTransferredOut',
-  'openingBalance'
-];
-
-const isCashBalanceSnapshot = (value: unknown): value is CashBalanceSnapshot => {
-  if (!value || typeof value !== 'object') return false;
-  return snapshotFields.every((field) => {
-    const fieldValue = (value as Record<string, unknown>)[field];
-    return typeof fieldValue === 'number' && Number.isFinite(fieldValue);
-  });
-};
-
-const readStoredSnapshot = (key: string) => {
-  try {
-    const stored = window.localStorage.getItem(key);
-    if (!stored) return null;
-    const parsed: unknown = JSON.parse(stored);
-    return isCashBalanceSnapshot(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeStoredSnapshot = (key: string, snapshot: CashBalanceSnapshot) => {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(snapshot));
-  } catch {
-    // The in-memory snapshot still prevents repeated popups during this session.
-  }
-};
-
 export const AppShell = () => {
-  const { currentShopId, firebaseUser, profile, logout, setAdminShop } = useAuth();
-  const { summary, summaryLoading } = useCash();
+  const { currentShopId, profile, logout, setAdminShop } = useAuth();
   const online = useOnlineStatus();
-  const [cashMovement, setCashMovement] = useState<CashMovement | null>(null);
-  const memorySnapshots = useRef<Record<string, CashBalanceSnapshot>>({});
-  const isStaff = profile?.role === 'Staff';
-  const snapshotKey = isStaff && firebaseUser && currentShopId
-    ? `${CASH_SNAPSHOT_PREFIX}:${firebaseUser.uid}:${currentShopId}`
-    : '';
-
-  useEffect(() => {
-    setCashMovement(null);
-  }, [snapshotKey]);
-
-  useEffect(() => {
-    if (!isStaff || !snapshotKey || summaryLoading || !summary) return;
-
-    const nextSnapshot = createCashBalanceSnapshot(summary);
-    const previousSnapshot = readStoredSnapshot(snapshotKey) || memorySnapshots.current[snapshotKey];
-
-    if (!previousSnapshot) {
-      memorySnapshots.current[snapshotKey] = nextSnapshot;
-      writeStoredSnapshot(snapshotKey, nextSnapshot);
-      return;
-    }
-
-    const movement = detectCashMovement(previousSnapshot, nextSnapshot);
-    if (!movement) {
-      memorySnapshots.current[snapshotKey] = nextSnapshot;
-      writeStoredSnapshot(snapshotKey, nextSnapshot);
-      return;
-    }
-
-    memorySnapshots.current[snapshotKey] = nextSnapshot;
-    writeStoredSnapshot(snapshotKey, nextSnapshot);
-    setCashMovement(movement);
-  }, [isStaff, snapshotKey, summary, summaryLoading]);
-
-  const closeCashMovement = useCallback(() => {
-    setCashMovement(null);
-  }, []);
 
   return (
     <div className="app-frame">
@@ -149,9 +68,7 @@ export const AppShell = () => {
         ) : null}
       </nav>
 
-      <InstallAppPrompt disabled={!online || Boolean(isStaff && cashMovement)} />
-
-      {isStaff && cashMovement ? <CashMovementPopup movement={cashMovement} onClose={closeCashMovement} /> : null}
+      <InstallAppPrompt disabled={!online} />
     </div>
   );
 };

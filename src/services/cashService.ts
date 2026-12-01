@@ -500,6 +500,8 @@ export const getFriendlyCashError = (
   if (code === 'staff-balances-not-enabled') return 'Admin must enable separate Staff balances first.';
   if (code === 'unauthenticated') return 'Sign in again before saving cash changes.';
   if (code === 'permission-denied') return 'This action is not permitted. Please contact Admin.';
+  if (code === 'internal' || code === 'unknown') return 'The cash service is unavailable. Please contact Admin. Check History before retrying.';
+  if (code === 'resource-exhausted') return 'The cash service has reached its usage limit. Please contact Admin. Check History before retrying.';
   if (code === 'unavailable' || code === 'network-request-failed' || code === 'deadline-exceeded') return 'Connection interrupted. Refresh to check whether it saved before retrying.';
   if (code === 'failed-precondition' && action === 'history') return 'History is not ready yet. Please contact Admin.';
   if (action === 'initialize') return 'Branch cash could not be initialized. Please try again.';
