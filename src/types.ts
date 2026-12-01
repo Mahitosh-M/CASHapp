@@ -29,24 +29,6 @@ export interface ShopCashSummary {
   updatedAt?: string | Timestamp | null;
 }
 
-export interface CashBalanceSnapshot {
-  availableBalance: number;
-  totalCollections: number;
-  totalExpenses: number;
-  totalTransferredIn: number;
-  totalTransferredOut: number;
-  openingBalance: number;
-}
-
-export type CashMovementKind = 'collection' | 'expense' | 'transfer-in' | 'transfer-out' | 'initialization' | 'adjustment';
-
-export interface CashMovement {
-  direction: 'in' | 'out';
-  kind: CashMovementKind;
-  amount: number;
-  balance: number;
-}
-
 export interface CashInitializationInput {
   shopId: ShopId;
   openingBalance: number;

@@ -10,8 +10,6 @@ import {
   applyInitializationToSummary,
   applyTransferDeletionToSummary,
   applyTransferToSummary,
-  createCashBalanceSnapshot,
-  detectCashMovement,
   formatMoney,
   isWholeRupeeInput,
   isValidMoneyAmount,
@@ -74,10 +72,9 @@ describe('cash input validation', () => {
     expect(isWholeRupeeInput('-10')).toBe(false);
   });
 
-  it('preserves diesel paise in balances and movement snapshots', () => {
+  it('preserves diesel paise in balances', () => {
     expect(formatMoney(1_250.75)).toContain('1,250.75');
     expect(formatMoney(1_250)).not.toContain('.');
-    expect(createCashBalanceSnapshot({ ...summary, availableBalance: 10_000.6 }).availableBalance).toBe(10_000.6);
   });
 
   it('requires a trimmed expense explanation', () => {
@@ -180,58 +177,6 @@ describe('local summary updates', () => {
     const negativeSummary = { ...summary, availableBalance: -1_000 };
     expect(applyAdjustmentToSummary(negativeSummary, 400, 'add').availableBalance).toBe(-600);
     expect(applyAdjustmentToSummary(negativeSummary, 400, 'deduct').availableBalance).toBe(-1_400);
-  });
-});
-
-describe('cash movement detection', () => {
-  it('recognizes incoming CRM collections', () => {
-    const previous = createCashBalanceSnapshot(summary);
-    const current = createCashBalanceSnapshot({
-      ...summary,
-      availableBalance: 11_500,
-      totalCollections: 21_500
-    });
-
-    expect(detectCashMovement(previous, current)).toEqual({
-      direction: 'in',
-      kind: 'collection',
-      amount: 1_500,
-      balance: 11_500
-    });
-  });
-
-  it('recognizes expense reductions', () => {
-    const previous = createCashBalanceSnapshot(summary);
-    const current = createCashBalanceSnapshot(applyExpenseToSummary(summary, 750));
-
-    expect(detectCashMovement(previous, current)).toMatchObject({
-      direction: 'out',
-      kind: 'expense',
-      amount: 750
-    });
-  });
-
-  it('recognizes incoming and outgoing transfers', () => {
-    const previous = createCashBalanceSnapshot(summary);
-    const incoming = createCashBalanceSnapshot(applyTransferToSummary(summary, 2_000, 'in'));
-    const outgoing = createCashBalanceSnapshot(applyTransferToSummary(summary, 2_000, 'out'));
-
-    expect(detectCashMovement(previous, incoming)).toMatchObject({ direction: 'in', kind: 'transfer-in', amount: 2_000 });
-    expect(detectCashMovement(previous, outgoing)).toMatchObject({ direction: 'out', kind: 'transfer-out', amount: 2_000 });
-  });
-
-  it('does not create a popup when the available amount is unchanged', () => {
-    const snapshot = createCashBalanceSnapshot(summary);
-    expect(detectCashMovement(snapshot, snapshot)).toBeNull();
-  });
-
-  it('recognizes Admin additions and deductions as adjustments', () => {
-    const previous = createCashBalanceSnapshot(summary);
-    const added = createCashBalanceSnapshot(applyAdjustmentToSummary(summary, 500, 'add'));
-    const deducted = createCashBalanceSnapshot(applyAdjustmentToSummary(summary, 500, 'deduct'));
-
-    expect(detectCashMovement(previous, added)).toMatchObject({ direction: 'in', kind: 'adjustment', amount: 500 });
-    expect(detectCashMovement(previous, deducted)).toMatchObject({ direction: 'out', kind: 'adjustment', amount: 500 });
   });
 });
 
