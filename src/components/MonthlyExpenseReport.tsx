@@ -1,35 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getMonthlyCashExpenses } from '../services/monthlyCashExpenses';
-import { expenseTotalsForRange, type MonthlyExpenseSummary } from '../utils/cashExpenseSummary';
+import { expenseTotalsForRange, type ExpenseCloseReport, type ExpenseShop } from '../utils/cashExpenseSummary';
 import { formatMoney } from '../utils/cash';
+import { MoneyFlowMap, ShopCloseMap } from './MonthEndVisuals';
 export function MonthlyExpenseReport({ months }: { months: string[] }) {
-  const [rows, setRows] = useState<MonthlyExpenseSummary[]>([]);
-  const [loadedKey, setLoadedKey] = useState('');
-  const [error, setError] = useState('');
-  const [refresh, setRefresh] = useState(0);
-  const forceNext = useRef(false);
+  const [report, setReport] = useState<ExpenseCloseReport>({ rows: [], pendingMonths: [] });
+  const [loaded, setLoaded] = useState(''), [error, setError] = useState(''), [reload, setReload] = useState(0), [selected, setSelected] = useState('all');
+  const [scope, setScope] = useState<ExpenseShop | 'overall'>('overall');
   const key = JSON.stringify(months);
-  useEffect(() => {
-    let active = true; setError(''); setLoadedKey('');
-    const force = forceNext.current; forceNext.current = false;
-    getMonthlyCashExpenses(JSON.parse(key), force).then(result => { if (active) { setRows(result); setLoadedKey(key); } })
-      .catch(e => active && setError(e instanceof Error ? e.message : 'Unable to load monthly expense totals.'));
+  useEffect(() => { let active = true; setLoaded(''); setError(''); setSelected('all');
+    getMonthlyCashExpenses(JSON.parse(key)).then(data => { if (active) { setReport(data); setLoaded(key); } }).catch(e => active && setError(e instanceof Error ? e.message : 'Close unavailable.'));
     return () => { active = false; };
-  }, [key, refresh]);
-  const cell = { padding: '10px 12px', textAlign: 'right' as const, whiteSpace: 'nowrap' as const, borderBottom: '1px solid var(--role-card-border, #39405b)' };
-  return <section className="accounting-section" aria-labelledby="monthly-expense-title">
-    <h2 id="monthly-expense-title">Monthly expenses — both shops</h2>
-    <p>ASHOKA and SMPA are shown separately, with a combined total. Operating expenses and EMI remain separate. Transfers and Admin cash adjustments are excluded.</p>
-    <button type="button" onClick={() => { forceNext.current = true; setRefresh(n => n + 1); }}>Refresh monthly expenses</button>
-    {!error && loadedKey === key && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12, margin: '14px 0' }}>{(['SHOP_A', 'SHOP_S', 'overall'] as const).map(scope => {
-      const totals = expenseTotalsForRange(rows, months[0] + '-01', months[months.length - 1] + '-31', scope);
-      return <div key={scope} style={{ padding: 14, border: '1px solid var(--role-card-border, #39405b)', borderRadius: 12 }}><h3>{scope === 'SHOP_A' ? 'ASHOKA' : scope === 'SHOP_S' ? 'SMPA' : 'Combined'}</h3><strong>{formatMoney(totals.operating + totals.emi)} expenses + EMI</strong><p>Operating: {formatMoney(totals.operating)}<br />EMI: {formatMoney(totals.emi)}<br />Purchases: {formatMoney(totals.purchases)}<br />Total cash outflows: {formatMoney(totals.total)}</p></div>;
-    })}</div>}
-    {error ? <p role="alert">Expense totals unavailable: {error}</p> : loadedKey !== key ? <p role="status">Loading monthly expenses…</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr>{['Month', 'ASHOKA expenses', 'ASHOKA EMI', 'SMPA expenses', 'SMPA EMI', 'Combined expenses', 'Combined EMI', 'Expenses + EMI', 'Purchases', 'Total cash outflows'].map(h => <th key={h} style={cell}>{h}</th>)}</tr></thead><tbody>{rows.map(row => {
-      const from = row.month + '-01', to = row.month + '-31';
-      const a = expenseTotalsForRange([row], from, to, 'SHOP_A'), s = expenseTotalsForRange([row], from, to, 'SHOP_S'), all = expenseTotalsForRange([row], from, to);
-      return <tr key={row.month}><th style={cell}>{row.month}</th>{[a.operating, a.emi, s.operating, s.emi, all.operating, all.emi, all.operating + all.emi, all.purchases, all.total].map((value, i) => <td key={i} style={cell}>{formatMoney(value)}</td>)}</tr>;
-    })}</tbody></table></div>}
-    <p>Totals update automatically when expenses are added, corrected, moved to another shop/month, or deleted. Earlier months remain available through the month/year selector.</p>
+  }, [key, reload]);
+  const rows = report.rows.filter(row => selected === 'all' || row.month === selected);
+  const from = months[0] + '-01', to = months[months.length - 1] + '-31';
+  const totals = expenseTotalsForRange(rows, from, to, scope);
+  const max = Math.max(1, ...report.rows.map(row => expenseTotalsForRange([row], from, to, scope).total));
+  return <section className="month-end-report" aria-labelledby="monthly-expense-title">
+    <header className="close-heading"><div><div className="close-kicker">Monthly close</div><h2 id="monthly-expense-title">Month-end expenses</h2><small>Link to CISapp · 1st, 12:10 AM IST</small></div><button className="close-reload" aria-label="Reload saved close" onClick={() => setReload(n => n + 1)}>↻ Reload</button></header>
+    <ShopCloseMap scope={scope} onChange={setScope} />
+    {error ? <p role="alert">Close unavailable: {error}</p> : loaded !== key ? <p role="status">Loading saved closes…</p> : <>
+      <span className="close-status">{report.rows.length} available · {report.pendingMonths.length} not closed</span>
+      {report.pendingMonths.length > 0 && <div className="close-pending"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="40" rx="7"/><path d="M10 26h44M21 8v12M43 8v12M23 39l6 6 13-14"/></svg><div><strong>Month-end close pending</strong><div>{report.pendingMonths.join(' · ')}</div></div></div>}
+      <div className="close-months" role="group" aria-label="Closed month"><button aria-pressed={selected === 'all'} onClick={() => setSelected('all')}>All available</button>{report.rows.map(row => <button key={row.month} aria-pressed={selected === row.month} onClick={() => setSelected(row.month)}>{row.month}</button>)}</div>
+      {rows.length > 0 && <><MoneyFlowMap totals={totals} format={formatMoney} /><div className="close-metrics">{(['SHOP_A','SHOP_S','overall'] as const).map(id => { const value = expenseTotalsForRange(rows, from, to, id); return <div key={id}><small>{id === 'SHOP_A' ? 'ASHOKA' : id === 'SHOP_S' ? 'SMPA' : 'Combined'} · expenses + EMI</small><strong>{formatMoney(value.operating + value.emi)}</strong></div>; })}</div>
+      <div className="close-trend" role="group" aria-label="Monthly spending map">{report.rows.map(row => <button key={row.month} aria-pressed={selected === row.month} aria-label={'Show ' + row.month} onClick={() => setSelected(row.month)}><i style={{height: Math.max(3, expenseTotalsForRange([row],from,to,scope).total / max * 100) + '%'}}/><span>{row.month.slice(5)}</span></button>)}</div></>}
+      <div className="close-table"><table><thead><tr>{['Month','ASHOKA expenses','ASHOKA EMI','SMPA expenses','SMPA EMI','Combined expenses','Combined EMI','Expenses + EMI','Purchases','Cash outflow','Close'].map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{months.map(month => { const row = report.rows.find(r => r.month === month); if (!row) return <tr key={month}><th>{month}</th><td colSpan={10}>Not closed</td></tr>; const a = expenseTotalsForRange([row],from,to,'SHOP_A'),s = expenseTotalsForRange([row],from,to,'SHOP_S'),all = expenseTotalsForRange([row],from,to); return <tr key={month}><th>{month}</th>{[a.operating,a.emi,s.operating,s.emi,all.operating,all.emi,all.operating+all.emi,all.purchases,all.total].map((value,i)=><td key={i}>{formatMoney(value)}</td>)}<td>{row.basis === 'legacy-snapshot' ? 'Earlier snapshot' : 'Month-end'}</td></tr>; })}</tbody></table></div>
+      <footer className="close-foot"><span>Saved monthly snapshots</span><span>Purchases · Expenses · EMI</span></footer>
+    </>}
   </section>;
 }

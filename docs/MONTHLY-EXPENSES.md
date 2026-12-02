@@ -1,11 +1,11 @@
-# Monthly expense totals
+# Month-end expense close
 
-Open Admin → Reports and choose a month or year. Monthly expenses shows ASHOKA, SMPA and combined totals, with operating expenses, EMI, purchases and total expense cash outflows separated. Prior months remain available. Corrections and deletions recalculate the affected month.
+The linked expense and break-even report closes the previous calendar month at 00:10 Asia/Kolkata on the first of each month. The scheduled close creates cashExpenseClosings/{month} once. Repeated execution returns the saved close. Later expense corrections do not alter it.
 
-Enter stock payments in Purchases, loan payments in EMI and running costs in Expenses. Cashapp's existing cash-basis report now shows operating results before EMI, EMI separately, and the net cash result after both expenses and EMI. Collections less purchases is a cash-basis figure; it is not the same as CISapp's invoice gross profit.
+Opening either app or reloading the report only reads saved summaries; it never scans or recalculates source expenses. Current months and missing closes show Not closed and are excluded from closed-period profit. Existing historical cashExpenseMonths snapshots can appear as Earlier snapshot without rebuilding source data. The former syncMonthlyCashExpenses write trigger is removed during release. Cashapp expense entry and ordinary cash reports continue normally.
 
-CISapp Analytics → Breakeven Analysis uses invoice gross profit less recorded operating expenses and EMI. Purchases are not deducted again because invoice gross profit already includes the cost of goods sold. Estimated credit cost remains a separately identified further estimate.
+ASHOKA, SMPA and combined views use the app colors with interactive shop illustrations and money-flow maps. Selecting a shop, month or flow node reuses loaded data.
 
-Both apps request the same Admin-only monthly summaries from the existing CISapp data project. Missing historical summaries are built on demand, and expense changes update affected months automatically. Refresh forces a rebuild. Normal viewing reads saved summaries, not every historical expense. Daily buckets preserve exact partial-date ranges in India time. No source expense or cash balance is changed by reporting.
+CISapp subtracts operating expenses and EMI separately from invoice gross profit. Stock purchases remain visible as cash outflow and are not deducted again from gross profit. Estimated credit cost remains separate.
 
-Backend implementation and detailed validation: CISapp repository, docs/MONTHLY-CASH-EXPENSES.md. Shared pure calculation tests are included in both repositories to keep the data contract consistent.
+The callable requires an active Admin and accepts 1–24 months. Only the scheduled close queries source expenses, with a 10,000-record transaction limit. Emulator tests cover authorization, concurrent immutable closing, later source changes, current-month rejection and read-only report loading. Browser checks cover mobile layouts, pending-month exclusion and local-only visual interactions.
