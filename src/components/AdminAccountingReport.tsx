@@ -1,3 +1,4 @@
+import { MonthlyExpenseReport } from './MonthlyExpenseReport';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -157,6 +158,8 @@ export const AdminAccountingReport = ({ shopId }: { shopId: ShopId }) => {
         </button>
       </div>
 
+      <MonthlyExpenseReport months={period === 'month' ? [monthKey] : Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)} />
+
       <div className="admin-report-statement-tabs" role="group" aria-label="Accounting statement">
         <button type="button" className={statement === 'profit-loss' ? 'selected' : ''} onClick={() => setStatement('profit-loss')}>P&amp;L</button>
         <button type="button" className={statement === 'cash-flow' ? 'selected' : ''} onClick={() => setStatement('cash-flow')}>Cash Flow</button>
@@ -205,7 +208,15 @@ export const AdminAccountingReport = ({ shopId }: { shopId: ShopId }) => {
                   <td className="statement-amount outflow">{formatDeduction(report.operatingExpenses)}</td>
                 </tr>
                 <tr className={`statement-result ${report.netCashResult < 0 ? 'negative' : ''}`}>
-                  <th scope="row">Net Operating Result</th>
+                  <th scope="row">Cash Result After Operating Expenses</th>
+                  <td className="statement-amount">{formatMoney(report.grossProfit - report.operatingExpenses)}</td>
+                </tr>
+                <tr>
+                  <td><span className="statement-marker outflow" />Less: EMI Payments</td>
+                  <td className="statement-amount outflow">{formatDeduction(report.emiPayments)}</td>
+                </tr>
+                <tr className={`statement-result ${report.netCashResult < 0 ? 'negative' : ''}`}>
+                  <th scope="row">Net Cash Result After Expenses &amp; EMI</th>
                   <td className="statement-amount">{formatMoney(report.netCashResult)}</td>
                 </tr>
               </tbody>

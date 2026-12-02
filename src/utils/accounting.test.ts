@@ -26,7 +26,7 @@ describe('cash accounting reports', () => {
     expect(report.emiPayments).toBe(3_000);
     expect(report.grossProfit).toBe(16_000);
     expect(report.operatingExpenses).toBe(10_000);
-    expect(report.netCashResult).toBe(6_000);
+    expect(report.netCashResult).toBe(3_000);
     expect(report.expenseCategories.some((item) => item.category === 'purchases')).toBe(false);
     expect(report.expenseCategories.some((item) => item.category === 'emi')).toBe(false);
     expect(report.expenseCategories.find((item) => item.category === 'salary')).toMatchObject({ amount: 8_000 });
