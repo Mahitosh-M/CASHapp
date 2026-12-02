@@ -83,7 +83,7 @@ export const buildCashAccountingReport = (
     emiPayments: emiTotal,
     grossProfit,
     operatingExpenses: operatingExpenseTotal,
-    netCashResult: grossProfit - operatingExpenseTotal,
+    netCashResult: Math.round((grossProfit - operatingExpenseTotal - emiTotal) * 100) / 100,
     transfersIn,
     transfersOut,
     adjustmentsIn,
