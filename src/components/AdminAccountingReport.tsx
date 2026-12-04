@@ -1,5 +1,4 @@
 import {CashLifetimeTotals} from './CashLifetimeTotals';
-import { MonthlyExpenseReport } from './MonthlyExpenseReport';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -161,7 +160,6 @@ export const AdminAccountingReport = ({ shopId }: { shopId: ShopId }) => {
 
       <CashLifetimeTotals shopIds={reportShopIds} />
 
-      <MonthlyExpenseReport months={period === 'month' ? [monthKey] : Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)} />
 
       <div className="admin-report-statement-tabs" role="group" aria-label="Accounting statement">
         <button type="button" className={statement === 'profit-loss' ? 'selected' : ''} onClick={() => setStatement('profit-loss')}>P&amp;L</button>
