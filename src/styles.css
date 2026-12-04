@@ -2305,3 +2305,16 @@ button:disabled {
 
 .cash-lifetime-totals h2 { font-size: 16px; margin: 14px 0 8px; color: #fff; }
 .cash-lifetime-totals { margin: 12px 0; }
+
+/* Compact Admin adjustment controls. */
+.admin-page .admin-current-balance { min-height: 72px; padding: 10px 12px; gap: 4px; margin-bottom: 10px; }
+.admin-page .admin-current-balance strong { font-size: 1.6rem; }
+.admin-adjustment-form { padding: 12px; gap: 10px; }
+.admin-adjustment-form label { gap: 4px; font-size: 13px; }
+.admin-adjustment-form .adjustment-direction { padding: 3px; }
+.admin-adjustment-form .adjustment-direction button { min-height: 44px; padding: 7px; }
+.admin-adjustment-form .money-input { min-height: 44px; padding: 0 10px; gap: 6px; }
+.admin-adjustment-form .money-input input { min-height: 42px; font-size: 1.2rem; }
+.admin-adjustment-form textarea { min-height: 46px; padding: 8px 10px; }
+.admin-adjustment-form .field-count { font-size: 11px; }
+.admin-adjustment-form .submit-button { min-height: 44px; padding: 9px 12px; margin-top: 0; }

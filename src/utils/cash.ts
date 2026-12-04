@@ -41,6 +41,12 @@ export const formatMoney = (amount: number) => new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2
 }).format(Math.round(amount * 100) / 100);
 
+export const formatWholeMoney = (amount: number) => new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0
+}).format(amount);
+
 export const applyExpenseToSummary = (summary: ShopCashSummary, amount: number): ShopCashSummary => ({
   ...summary,
   availableBalance: roundCashBalance(summary.availableBalance - amount).availableBalance,

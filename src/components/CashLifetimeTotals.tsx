@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {doc,onSnapshot} from 'firebase/firestore';
 import {db} from '../firebase';
 import type {ShopId} from '../types';
-import {formatMoney} from '../utils/cash';
+import {formatWholeMoney as formatMoney} from '../utils/cash';
 const fields=['totalCollections','totalExpenses','totalTransferredIn','totalTransferredOut'] as const;
 export function CashLifetimeTotals({shopIds}:{shopIds:ShopId[]}){
  const key=shopIds.join(','),[rows,setRows]=useState<Record<string,Record<string,number>>>({}),[loaded,setLoaded]=useState(''),[error,setError]=useState('');

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getMonthlyCashExpenses } from '../services/monthlyCashExpenses';
 import { expenseTotalsForRange, type ExpenseCloseReport, type ExpenseShop } from '../utils/cashExpenseSummary';
-import { formatMoney } from '../utils/cash';
+import { formatWholeMoney as formatMoney } from '../utils/cash';
 import { MoneyFlowMap, ShopCloseMap } from './MonthEndVisuals';
 export function MonthlyExpenseReport({ months }: { months: string[] }) {
   const [report, setReport] = useState<ExpenseCloseReport>({ rows: [], pendingMonths: [] });

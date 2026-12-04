@@ -29,15 +29,16 @@ describe('Staff financial privacy', () => {
     for (const label of ['Collections', 'Transferred In', 'Transferred Out', 'Admin staff overview']) expect(html).not.toContain(label);
     expect(html).not.toContain('<span>Expenses</span>');
   });
-  it('retains the Admin balance and overview without monthly tiles', () => {
+  it('retains the Admin balance without duplicated staff balances or monthly tiles', () => {
     session.role = 'Admin';
     const html = renderToStaticMarkup(<MemoryRouter><HomePage /></MemoryRouter>);
+    expect(html).not.toContain('Admin staff overview');
     expect(html).not.toContain('Current month');
     expect(html).not.toContain('aria-label="Cash totals"');
     for (const label of ['Collections', 'Transferred In', 'Transferred Out']) expect(html).not.toContain(label);
     expect(html).not.toContain('<span>Expenses</span>');
     expect(html).not.toContain('1,234');
-    for (const label of ['SHOP TOTAL BALANCE', 'Admin staff overview']) expect(html).toContain(label);
+    for (const label of ['SHOP TOTAL BALANCE']) expect(html).toContain(label);
   });
   it('renders login with empty credentials and no demo access content', () => {
     const html = renderToStaticMarkup(<LoginPage />);

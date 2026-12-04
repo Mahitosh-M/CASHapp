@@ -1,4 +1,3 @@
-import { StaffCashOverview } from '../components/StaffCashOverview';
 import {
   CreditCard,
   IndianRupee,
@@ -186,7 +185,6 @@ export const HomePage = () => {
         </section>
       ) : null}
 
-      {profile?.role === 'Admin' && <StaffCashOverview />}
 
 
     </div>

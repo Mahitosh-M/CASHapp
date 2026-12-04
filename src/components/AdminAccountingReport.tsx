@@ -16,7 +16,7 @@ import {
   buildCashFlowAllocations,
   type CashAccountingReport
 } from '../utils/accounting';
-import { formatMoney } from '../utils/cash';
+import { formatWholeMoney as formatMoney } from '../utils/cash';
 import { getHistoryMonth, getHistoryMonthBounds, getHistoryMonthKey, getHistoryMonthLabel } from '../utils/historyMonths';
 import { SHOP_OPTIONS, getShopName } from '../utils/shops';
 

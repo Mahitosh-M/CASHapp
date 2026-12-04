@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCash } from '../context/CashContext';
 import { activateStaffBalances, allocateStaffBalance } from '../services/staffCashService';
-import { formatMoney, isValidMoneyAmount, parseMoneyInput } from '../utils/cash';
+import { formatWholeMoney as formatMoney, isValidMoneyAmount, parseMoneyInput } from '../utils/cash';
 import { WholeRupeeInput } from './WholeRupeeInput';
 
 type Person = { uid: string; name: string; availableBalance: number; active: boolean };

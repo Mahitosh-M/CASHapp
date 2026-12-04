@@ -17,7 +17,7 @@ import {
 import type { CashAdjustmentDirection } from '../types';
 import {
   MAX_DESCRIPTION_LENGTH,
-  formatMoney,
+  formatWholeMoney as formatMoney,
   isShopCashInitialized,
   isValidMoneyAmount,
   parseMoneyInput
