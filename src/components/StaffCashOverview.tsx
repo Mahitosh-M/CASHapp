@@ -1,6 +1,6 @@
 import { IndianRupee } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, limit, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, limit, query, where, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCash } from '../context/CashContext';
@@ -25,6 +25,10 @@ export function StaffCashOverview() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const operationId = useRef<string | null>(null);
+  const allocationCursor = useRef<QueryDocumentSnapshot | null>(null);
+  const allocationShop = useRef(currentShopId);
+  const expandedAllocations = useRef(false), loadingAllocations = useRef(false);
+  const [moreAllocations, setMoreAllocations] = useState(false), [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     if (!currentShopId || profile?.role !== 'Admin') return;
@@ -34,10 +38,10 @@ export function StaffCashOverview() {
       const byUid = new Map(staff.map(person => [person.uid, person]));
       accounts.forEach(account => byUid.set(account.uid, { ...account, active: byUid.get(account.uid)?.active ?? false }));
       const next = [...byUid.values()].sort((a, b) => a.name.localeCompare(b.name));
-      if (active) { const visible = next.filter(p => p.active || p.availableBalance !== 0); setPeople(next); setStaffUid(value => visible.some(p => p.uid === value) ? value : visible.find(p => p.active)?.uid || visible[0]?.uid || ''); }
+      if (active) setPeople(next);
     };
     setPending(false); setEnabled(null); setPeople([]); setAllocations([]); setError(''); setNotice('');
-    operationId.current = null;
+    operationId.current = null; allocationShop.current = currentShopId; allocationCursor.current = null; expandedAllocations.current = false; loadingAllocations.current = false; setMoreAllocations(false); setLoadingMore(false);
     void Promise.all([
       getDoc(doc(db, 'staffCashSettings', 'current')),
       getDocs(query(collection(db, 'users'), where('role', '==', 'Staff'), where('shopId', '==', currentShopId))),
@@ -52,15 +56,40 @@ export function StaffCashOverview() {
       accounts = snapshot.docs.map(row => ({ uid: row.data().uid, name: row.data().name, availableBalance: row.data().availableBalance, active: false }));
       merge();
     }, () => active && setError('Staff balances could not be loaded.'));
-    const stopAllocations = onSnapshot(query(collection(db, 'staffCashAllocations'), where('shopId', '==', currentShopId), orderBy('createdAt', 'desc'), limit(20)), snapshot => {
-      if (active) setAllocations(snapshot.docs.slice(0, 20).map(row => ({ id: row.id, ...row.data() } as Allocation)));
+    const stopAllocations = onSnapshot(query(collection(db, 'staffCashAllocations'), where('shopId', '==', currentShopId), orderBy('createdAt', 'desc'), limit(4)), snapshot => {
+      if (!active) return;
+      const head = snapshot.docs.slice(0, 3).map(row => ({ id: row.id, ...row.data() } as Allocation));
+      if (!expandedAllocations.current) {
+        setAllocations(head); allocationCursor.current = snapshot.docs[2] || snapshot.docs[snapshot.docs.length - 1] || null;
+        setMoreAllocations(snapshot.size > 3);
+      } else {
+        setAllocations(previous => [...head, ...previous.filter(row => !head.some(next => next.id === row.id))]);
+      }
     }, () => active && setError('Cash allocation history could not be loaded.'));
     return () => { active = false; stopAccounts(); stopAllocations(); stopPending(); };
   }, [currentShopId, profile?.role]);
 
+  useEffect(() => {
+    const choices = people.filter(person => direction === 'return' ? person.active || person.availableBalance !== 0 : person.active);
+    setStaffUid(value => choices.some(person => person.uid === value) ? value : choices[0]?.uid || '');
+  }, [people, direction]);
+
   if (profile?.role !== 'Admin') return null;
   const unassigned = (summary?.availableBalance ?? 0) - people.reduce((sum, person) => sum + person.availableBalance, 0);
   const visiblePeople = people.filter(person => person.active || person.availableBalance !== 0);
+  const loadMoreAllocations = async () => {
+    const shopId = currentShopId, cursor = allocationCursor.current;
+    if (!shopId || !cursor || loadingAllocations.current) return;
+    loadingAllocations.current = true; expandedAllocations.current = true; setLoadingMore(true);
+    try {
+      const snapshot = await getDocs(query(collection(db, 'staffCashAllocations'), where('shopId', '==', shopId), orderBy('createdAt', 'desc'), startAfter(cursor), limit(6)));
+      if (allocationShop.current !== shopId) return;
+      const page = snapshot.docs.slice(0, 5);
+      setAllocations(previous => [...previous, ...page.filter(row => !previous.some(old => old.id === row.id)).map(row => ({id: row.id, ...row.data()} as Allocation))]);
+      allocationCursor.current = page[page.length - 1] || cursor; setMoreAllocations(snapshot.size > 5);
+    } catch { if (allocationShop.current === shopId) setError('More allocations could not be loaded. Try again.'); }
+    finally { if (allocationShop.current === shopId) { loadingAllocations.current = false; setLoadingMore(false); } }
+  };
   const resetId = () => { operationId.current = null; setNotice(''); };
   const activate = async () => {
     if (busy) return;
@@ -115,7 +144,7 @@ export function StaffCashOverview() {
       <form className="cash-form" onSubmit={event => void submit(event)}>
         <h3>Allocate or return shop cash</h3>
         <label>Staff<select aria-label="Staff" value={staffUid} disabled={busy} onChange={event => { setStaffUid(event.target.value); resetId(); }}>
-          <option value="">Select Staff</option>{visiblePeople.map(person => <option key={person.uid} value={person.uid}>{person.name}</option>)}
+          <option value="">Select Staff</option>{visiblePeople.filter(person => direction === 'return' || person.active).map(person => <option key={person.uid} value={person.uid}>{person.name}</option>)}
         </select></label>
         <label>Action<select aria-label="Action" value={direction} disabled={busy} onChange={event => { setDirection(event.target.value as typeof direction); resetId(); }}>
           <option value="allocate">Allocate unassigned cash to Staff</option><option value="return">Return Staff cash to shop</option><option value="deficit">Assign negative balance to Staff</option>
@@ -126,6 +155,7 @@ export function StaffCashOverview() {
       </form>
       <h3>Recent allocations</h3>
       <div className="staff-balance-list">{allocations.map(row => <article key={row.id}><div><strong>{row.staffName}</strong><small>{row.direction === 'deficit' ? 'Staff-paid balance assigned' : row.direction === 'allocate' ? 'Allocated by Admin' : 'Returned to shop'}{row.note ? ` — ${row.note}` : ''}</small></div><b className={row.direction === 'deficit' ? 'negative' : ''}>{formatMoney(row.direction === 'deficit' ? -row.amount : row.amount)}</b></article>)}</div>
+      {moreAllocations && <button className="allocation-load-more" type="button" disabled={loadingMore} onClick={() => void loadMoreAllocations()}>{loadingMore ? 'Loading...' : 'Load 5 more'}</button>}
     </>}
   </section>;
 }

@@ -2272,3 +2272,33 @@ button:disabled {
 .balance-value.negative, .staff-cash-overview .negative, .admin-current-balance strong.negative { color: #ff5268; font-weight: 900; }
 
 .staff-cash-overview label > input { width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #172554; font: inherit; box-sizing: border-box; }
+
+/* Compact Staff custody panel; other payment forms retain their existing layout. */
+.staff-cash-overview { margin: 12px 0; padding: 12px; border-radius: 12px; }
+.staff-cash-overview h2 { font-size: 18px; margin-bottom: 10px; }
+.staff-cash-overview h3 { font-size: 15px; margin: 12px 0 7px; }
+.staff-cash-totals { gap: 7px; }
+.staff-cash-totals article { padding: 9px; gap: 4px; border-radius: 9px; }
+.staff-cash-totals strong { font-size: clamp(18px, 4.6vw, 23px); }
+.staff-balance-list { margin: 8px 0; }
+.staff-balance-list article { padding: 8px 0; gap: 8px; }
+.staff-balance-list article > div { gap: 3px; }
+.staff-balance-list strong { font-size: 14px; }
+.staff-balance-list small { font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.staff-balance-list b { font-size: 17px; }
+.staff-cash-overview .cash-form { padding: 10px; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.staff-cash-overview .cash-form h3 { grid-column: 1 / -1; margin: 0 0 2px; }
+.staff-cash-overview .cash-form label { gap: 4px; font-size: 12px; }
+.staff-cash-overview .cash-form select, .staff-cash-overview label > input { min-height: 42px; height: 42px; padding: 0 9px; font-size: 14px; border-radius: 7px; }
+.staff-cash-overview .money-input { min-height: 40px; padding: 0 9px; gap: 5px; }
+.staff-cash-overview .money-input input { min-height: 40px; font-size: 18px; }
+.staff-cash-overview .cash-form > button { grid-column: 1 / -1; min-height: 42px; padding: 9px 12px; }
+.allocation-load-more { width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 8px; border: 1px solid #c9a54888; background: #c9a54812; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.allocation-load-more:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 520px) {
+ .staff-cash-overview .cash-form label:nth-of-type(3) { grid-column: 2; grid-row: 2; }
+ .staff-cash-overview .cash-form label:nth-of-type(2), .staff-cash-overview .cash-form label:nth-of-type(4) { grid-column: 1 / -1; }
+}
+
+.staff-cash-overview .notice { margin: 8px 0; padding: 8px 10px; font-size: 13px; line-height: 1.4; }
+.staff-cash-overview .notice.success { background: #173728; color: #dcfce7; border: 1px solid #44835b; }
