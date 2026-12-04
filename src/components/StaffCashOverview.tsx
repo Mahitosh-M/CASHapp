@@ -18,7 +18,7 @@ export function StaffCashOverview() {
   const [people, setPeople] = useState<Person[]>([]);
   const [allocations, setAllocations] = useState<Allocation[]>([]);
   const [staffUid, setStaffUid] = useState('');
-  const [direction, setDirection] = useState<'allocate' | 'return'>('allocate');
+  const [direction, setDirection] = useState<'allocate' | 'return' | 'deficit'>('allocate');
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,7 @@ export function StaffCashOverview() {
       const byUid = new Map(staff.map(person => [person.uid, person]));
       accounts.forEach(account => byUid.set(account.uid, { ...account, active: byUid.get(account.uid)?.active ?? false }));
       const next = [...byUid.values()].sort((a, b) => a.name.localeCompare(b.name));
-      if (active) { setPeople(next); setStaffUid(value => next.some(p => p.uid === value) ? value : next[0]?.uid || ''); }
+      if (active) { const visible = next.filter(p => p.active || p.availableBalance !== 0); setPeople(next); setStaffUid(value => visible.some(p => p.uid === value) ? value : visible.find(p => p.active)?.uid || visible[0]?.uid || ''); }
     };
     setPending(false); setEnabled(null); setPeople([]); setAllocations([]); setError(''); setNotice('');
     operationId.current = null;
@@ -60,6 +60,7 @@ export function StaffCashOverview() {
 
   if (profile?.role !== 'Admin') return null;
   const unassigned = (summary?.availableBalance ?? 0) - people.reduce((sum, person) => sum + person.availableBalance, 0);
+  const visiblePeople = people.filter(person => person.active || person.availableBalance !== 0);
   const resetId = () => { operationId.current = null; setNotice(''); };
   const activate = async () => {
     if (busy) return;
@@ -73,14 +74,23 @@ export function StaffCashOverview() {
     if (busy || pending || !currentShopId) return;
     const cashAmount = parseMoneyInput(amountText);
     if (!staffUid || !isValidMoneyAmount(cashAmount)) { setError('Select Staff and enter a positive whole rupee amount.'); return; }
-    if (direction === 'allocate' && cashAmount > unassigned) { setError('Insufficient unassigned shop cash.'); return; }
-    if (direction === 'return' && cashAmount > (people.find(p => p.uid === staffUid)?.availableBalance ?? 0)) { setError('Staff does not have that much cash to return.'); return; }
-    operationId.current ||= doc(collection(db, 'staffCashAllocations')).id;
+    const retryKey = 'cashapp-pending-allocation:' + profile.uid + ':' + currentShopId;
+    const fingerprint = JSON.stringify([staffUid, cashAmount, direction, note.trim()]);
+    let retryId: string | undefined;
+    try { const saved = JSON.parse(sessionStorage.getItem(retryKey) || 'null'); if (saved?.fingerprint === fingerprint && typeof saved.id === 'string') retryId = saved.id; } catch { /* Retry still uses the in-memory operation ID when storage is unavailable. */ }
+    if (!retryId) {
+      if (direction === 'allocate' && cashAmount > unassigned) { setError('Insufficient unassigned shop cash.'); return; }
+      if (direction === 'return' && cashAmount > (people.find(p => p.uid === staffUid)?.availableBalance ?? 0)) { setError('Staff does not have that much cash to return.'); return; }
+      if (direction === 'deficit' && (unassigned >= 0 || cashAmount > -unassigned)) { setError('Amount exceeds the negative unassigned balance.'); return; }
+    }
+    operationId.current = retryId || operationId.current || doc(collection(db, 'staffCashAllocations')).id;
+    try { sessionStorage.setItem(retryKey, JSON.stringify({fingerprint, id: operationId.current})); } catch { /* Server-side replay checks remain authoritative. */ }
     setBusy(true); setError(''); setNotice('');
     try {
       await allocateStaffBalance({ id: operationId.current, shopId: currentShopId, staffUid, amount: cashAmount, direction, note: note.trim() });
+      try { sessionStorage.removeItem(retryKey); } catch { /* Cleared in-memory state remains safe. */ }
       operationId.current = null; setAmountText(''); setNote('');
-      await refreshSummary(); setNotice('Cash allocation saved. Shop total is unchanged.');
+      await refreshSummary().catch(() => undefined); setNotice('Cash allocation saved. Shop total is unchanged.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Cash allocation could not be saved. Refresh before retrying.');
     } finally { setBusy(false); }
@@ -98,24 +108,24 @@ export function StaffCashOverview() {
         <article><span>Unassigned cash</span><strong className={unassigned < 0 ? 'negative' : ''}>{formatMoney(unassigned)}</strong></article>
       </div>
       <div className="staff-balance-list">
-        {people.map(person => <article key={person.uid}><div><strong>{person.name}</strong>{!person.active && <small>Inactive / previous assignment</small>}</div><b className={person.availableBalance < 0 ? 'negative' : ''}>{formatMoney(person.availableBalance)}</b></article>)}
-        {!people.length && <p>No Staff assigned to this shop.</p>}
+        {visiblePeople.map(person => <article key={person.uid}><div><strong>{person.name}</strong>{!person.active && <small>Inactive / previous assignment</small>}</div><b className={person.availableBalance < 0 ? 'negative' : ''}>{formatMoney(person.availableBalance)}</b></article>)}
+        {!visiblePeople.length && <p>No Staff assigned to this shop.</p>}
       </div>
       {pending && <p role="status">Updating Staff balances...</p>}
       <form className="cash-form" onSubmit={event => void submit(event)}>
         <h3>Allocate or return shop cash</h3>
         <label>Staff<select aria-label="Staff" value={staffUid} disabled={busy} onChange={event => { setStaffUid(event.target.value); resetId(); }}>
-          <option value="">Select Staff</option>{people.map(person => <option key={person.uid} value={person.uid}>{person.name}</option>)}
+          <option value="">Select Staff</option>{visiblePeople.map(person => <option key={person.uid} value={person.uid}>{person.name}</option>)}
         </select></label>
         <label>Action<select aria-label="Action" value={direction} disabled={busy} onChange={event => { setDirection(event.target.value as typeof direction); resetId(); }}>
-          <option value="allocate">Allocate unassigned cash to Staff</option><option value="return">Return Staff cash to shop</option>
+          <option value="allocate">Allocate unassigned cash to Staff</option><option value="return">Return Staff cash to shop</option><option value="deficit">Assign negative balance to Staff</option>
         </select></label>
         <label>Amount<span className="money-input"><IndianRupee size={21} /><WholeRupeeInput value={amountText} disabled={busy} onValueChange={value => { setAmountText(value); resetId(); }} /></span></label>
-        <label>Note<input value={note} maxLength={160} disabled={busy} onChange={event => { setNote(event.target.value); resetId(); }} /></label>
+        <label>Note<input required={direction === 'deficit'} value={note} maxLength={160} disabled={busy} onChange={event => { setNote(event.target.value); resetId(); }} /></label>
         <button type="submit" className="primary-button" disabled={busy || pending || !summary?.initializedAt}>{busy ? 'Saving...' : 'Save allocation'}</button>
       </form>
       <h3>Recent allocations</h3>
-      <div className="staff-balance-list">{allocations.map(row => <article key={row.id}><div><strong>{row.staffName}</strong><small>{row.direction === 'allocate' ? 'Allocated by Admin' : 'Returned to shop'}{row.note ? ` ? ${row.note}` : ''}</small></div><b>{formatMoney(row.amount)}</b></article>)}</div>
+      <div className="staff-balance-list">{allocations.map(row => <article key={row.id}><div><strong>{row.staffName}</strong><small>{row.direction === 'deficit' ? 'Staff-paid balance assigned' : row.direction === 'allocate' ? 'Allocated by Admin' : 'Returned to shop'}{row.note ? ` — ${row.note}` : ''}</small></div><b className={row.direction === 'deficit' ? 'negative' : ''}>{formatMoney(row.direction === 'deficit' ? -row.amount : row.amount)}</b></article>)}</div>
     </>}
   </section>;
 }

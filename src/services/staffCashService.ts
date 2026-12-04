@@ -6,7 +6,7 @@ import { staffCashRequest } from './cashTransferService';
 export const staffCashAccountId = (shopId: ShopId, uid: string) => `${shopId}_${uid}`;
 export const staffCashEntriesPath = (shopId: ShopId, uid: string) => `staffCashAccounts/${staffCashAccountId(shopId, uid)}/entries`;
 export const activateStaffBalances = () => staffCashRequest('activateStaffCash', {});
-export const allocateStaffBalance = (input: { id: string; shopId: ShopId; staffUid: string; amount: number; direction: 'allocate' | 'return'; note: string }) => staffCashRequest('manageStaffCashAllocation', input);
+export const allocateStaffBalance = (input: { id: string; shopId: ShopId; staffUid: string; amount: number; direction: 'allocate' | 'return' | 'deficit'; note: string }) => staffCashRequest('manageStaffCashAllocation', input);
 
 export async function getPersonalCashSummary(shop: ShopCashSummary | null, uid: string): Promise<ShopCashSummary | null> {
   if (!shop) return null;
