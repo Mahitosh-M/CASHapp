@@ -154,7 +154,7 @@ export function StaffCashOverview() {
         <button type="submit" className="primary-button" disabled={busy || pending || !summary?.initializedAt}>{busy ? 'Saving...' : 'Save allocation'}</button>
       </form>
       <h3>Recent allocations</h3>
-      <div className="staff-balance-list">{allocations.map(row => <article key={row.id}><div><strong>{row.staffName}</strong><small>{row.direction === 'deficit' ? 'Staff-paid balance assigned' : row.direction === 'allocate' ? 'Allocated by Admin' : 'Returned to shop'}{row.note ? ` — ${row.note}` : ''}</small></div><b className={row.direction === 'deficit' ? 'negative' : ''}>{formatMoney(row.direction === 'deficit' ? -row.amount : row.amount)}</b></article>)}</div>
+      <div className="staff-balance-list">{allocations.map(row => <article key={row.id}><div><strong>{row.staffName}</strong><small>{row.direction === 'deficit' ? 'Staff-paid balance assigned' : row.direction === 'allocate' ? 'Allocated by Admin' : 'Returned to shop'}{row.note ? `: ${row.note}` : ''}</small></div><b className={row.direction === 'deficit' ? 'negative' : ''}>{formatMoney(row.direction === 'deficit' ? -row.amount : row.amount)}</b></article>)}</div>
       {moreAllocations && <button className="allocation-load-more" type="button" disabled={loadingMore} onClick={() => void loadMoreAllocations()}>{loadingMore ? 'Loading...' : 'Load 5 more'}</button>}
     </>}
   </section>;

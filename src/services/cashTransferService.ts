@@ -11,6 +11,6 @@ export async function transferRequest<T>(payload: Record<string, unknown>): Prom
 
 export async function expenseRequest<T>(payload:Record<string,unknown>):Promise<T>{return (await httpsCallable<Record<string,unknown>,T>(functions,'createCashExpense')(payload)).data;}
 
-export async function staffCashRequest<T>(name: 'activateStaffCash' | 'manageStaffCashAllocation', payload: Record<string, unknown>): Promise<T> {
+export async function staffCashRequest<T>(name: 'activateStaffCash' | 'manageStaffCashAllocation' | 'getCashDashboardMonth', payload: Record<string, unknown>): Promise<T> {
   return (await httpsCallable<Record<string, unknown>, T>(functions, name)(payload)).data;
 }
