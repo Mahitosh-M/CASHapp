@@ -1,3 +1,4 @@
+vi.mock('../services/cashDashboardTotals',()=>({currentCashMonth:()=> '2026-12',getCurrentMonthCashTotals:vi.fn()}));
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +33,8 @@ describe('Staff financial privacy', () => {
   it('retains the complete totals and overview for Admin', () => {
     session.role = 'Admin';
     const html = renderToStaticMarkup(<MemoryRouter><HomePage /></MemoryRouter>);
+    expect(html).toContain('Current month');
+    expect(html).not.toContain('1,234');
     for (const label of ['SHOP TOTAL BALANCE', 'Collections', 'Expenses', 'Transferred In', 'Transferred Out', 'Admin staff overview']) expect(html).toContain(label);
   });
   it('renders login with empty credentials and no demo access content', () => {

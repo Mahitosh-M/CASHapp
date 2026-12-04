@@ -1,3 +1,4 @@
+import {currentCashMonth,getCurrentMonthCashTotals,type CashMonthTotals} from '../services/cashDashboardTotals';
 import { StaffCashOverview } from '../components/StaffCashOverview';
 import {
   ArrowDownLeft,
@@ -57,6 +58,9 @@ export const HomePage = () => {
   const [openingBalanceText, setOpeningBalanceText] = useState('0');
   const [initializationError, setInitializationError] = useState('');
   const [initializing, setInitializing] = useState(false);
+  const [tileMonth,setTileMonth]=useState(currentCashMonth);
+  const [monthTotals,setMonthTotals]=useState<CashMonthTotals|null>(null);
+  const [monthError,setMonthError]=useState('');
   const skipRefreshAfterInitialLoad = useRef(summaryLoading);
   const pageRefreshHandled = useRef(false);
 
@@ -82,6 +86,15 @@ export const HomePage = () => {
     setInitializationError('');
     setInitializing(false);
   }, [currentShopId]);
+
+  useEffect(()=>{if(profile?.role!=='Admin')return;const update=()=>setTileMonth(currentCashMonth());const timer=window.setInterval(update,60000);document.addEventListener('visibilitychange',update);return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',update);};},[profile?.role]);
+  useEffect(()=>{
+    if(profile?.role!=='Admin'||!currentShopId||!summary||summaryLoading)return;
+    let active=true;setMonthError('');
+    getCurrentMonthCashTotals(currentShopId).then(value=>{if(active)setMonthTotals(value);}).catch(()=>{if(active){setMonthTotals(null);setMonthError('Current-month totals could not be loaded. Refresh to retry.');}});
+    return()=>{active=false;};
+  },[currentShopId,profile?.role,summary?.updatedAt,summaryLoading,tileMonth]);
+  const tileValue=(field:'totalCollections'|'totalExpenses'|'totalTransferredIn'|'totalTransferredOut')=>monthTotals && monthTotals.shopId===currentShopId&&monthTotals.month===tileMonth?formatMoney(monthTotals[field]):'—';
 
   const initialized = isShopCashInitialized(summary);
   const needsInitialization = !summaryLoading && !summaryError && !initialized;
@@ -192,26 +205,27 @@ export const HomePage = () => {
 
       {profile?.role === 'Admin' && <StaffCashOverview />}
 
+      {profile?.role === 'Admin' && <><h2 className="cash-month-heading">Current month · {tileMonth}</h2>{monthError && <p role="alert" className="notice error">{monthError}</p>}</>}
       {profile?.role === 'Admin' ? <section className="summary-grid" aria-label="Cash totals">
         <button className="summary-item collection-tone" type="button" onClick={() => navigate('/history/collections')}>
           <ReceiptText size={20} />
           <span>Collections</span>
-          <strong>{formatMoney(summary?.totalCollections ?? 0)}</strong>
+          <strong>{tileValue('totalCollections')}</strong>
         </button>
         <button className="summary-item expense-tone" type="button" onClick={() => navigate('/history/expenses')}>
           <TrendingDown size={20} />
           <span>Expenses</span>
-          <strong>{formatMoney(summary?.totalExpenses ?? 0)}</strong>
+          <strong>{tileValue('totalExpenses')}</strong>
         </button>
         <button className="summary-item incoming-tone" type="button" onClick={() => navigate('/history/transfers-in')}>
           <ArrowDownLeft size={20} />
           <span>Transferred In</span>
-          <strong>{formatMoney(summary?.totalTransferredIn ?? 0)}</strong>
+          <strong>{tileValue('totalTransferredIn')}</strong>
         </button>
         <button className="summary-item outgoing-tone" type="button" onClick={() => navigate('/history/transfers-out')}>
           <ArrowUpRight size={20} />
           <span>Transferred Out</span>
-          <strong>{formatMoney(summary?.totalTransferredOut ?? 0)}</strong>
+          <strong>{tileValue('totalTransferredOut')}</strong>
         </button>
       </section> : null}
     </div>

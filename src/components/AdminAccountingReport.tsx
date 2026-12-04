@@ -1,3 +1,4 @@
+import {CashLifetimeTotals} from './CashLifetimeTotals';
 import { MonthlyExpenseReport } from './MonthlyExpenseReport';
 import {
   ArrowDownLeft,
@@ -157,6 +158,8 @@ export const AdminAccountingReport = ({ shopId }: { shopId: ShopId }) => {
           <Combine size={19} /> Combined Report
         </button>
       </div>
+
+      <CashLifetimeTotals shopIds={reportShopIds} />
 
       <MonthlyExpenseReport months={period === 'month' ? [monthKey] : Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`)} />
 
