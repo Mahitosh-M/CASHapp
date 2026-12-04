@@ -2303,5 +2303,5 @@ button:disabled {
 .staff-cash-overview .notice { margin: 8px 0; padding: 8px 10px; font-size: 13px; line-height: 1.4; }
 .staff-cash-overview .notice.success { background: #173728; color: #dcfce7; border: 1px solid #44835b; }
 
-.cash-month-heading,.cash-lifetime-totals h2 { font-size: 16px; margin: 14px 0 8px; color: #fff; }
+.cash-lifetime-totals h2 { font-size: 16px; margin: 14px 0 8px; color: #fff; }
 .cash-lifetime-totals { margin: 12px 0; }

@@ -1,4 +1,3 @@
-vi.mock('../services/cashDashboardTotals',()=>({currentCashMonth:()=> '2026-12',getCurrentMonthCashTotals:vi.fn()}));
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,12 +29,15 @@ describe('Staff financial privacy', () => {
     for (const label of ['Collections', 'Transferred In', 'Transferred Out', 'Admin staff overview']) expect(html).not.toContain(label);
     expect(html).not.toContain('<span>Expenses</span>');
   });
-  it('retains the complete totals and overview for Admin', () => {
+  it('retains the Admin balance and overview without monthly tiles', () => {
     session.role = 'Admin';
     const html = renderToStaticMarkup(<MemoryRouter><HomePage /></MemoryRouter>);
-    expect(html).toContain('Current month');
+    expect(html).not.toContain('Current month');
+    expect(html).not.toContain('aria-label="Cash totals"');
+    for (const label of ['Collections', 'Transferred In', 'Transferred Out']) expect(html).not.toContain(label);
+    expect(html).not.toContain('<span>Expenses</span>');
     expect(html).not.toContain('1,234');
-    for (const label of ['SHOP TOTAL BALANCE', 'Collections', 'Expenses', 'Transferred In', 'Transferred Out', 'Admin staff overview']) expect(html).toContain(label);
+    for (const label of ['SHOP TOTAL BALANCE', 'Admin staff overview']) expect(html).toContain(label);
   });
   it('renders login with empty credentials and no demo access content', () => {
     const html = renderToStaticMarkup(<LoginPage />);
